@@ -948,6 +948,23 @@ const CommandeDetails: React.FC<CommandeDetailsProps> = ({ commande, onUpdate, o
                             );
                         })()}
 
+                        {/* Avis du client (note interne My Truck) — admins et magasin, pas le chauffeur */}
+                        {commande.avisClient && user?.role !== 'chauffeur' && (
+                            <div className="lg:col-span-2 bg-white p-4 rounded-lg border border-gray-200 dark:border-gray-600 dark:bg-gray-700">
+                                <h3 className="font-semibold text-lg mb-2">⭐ Avis du client</h3>
+                                <p className="text-lg" aria-label={`${commande.avisClient.rating} sur 5`}>
+                                    <span className="text-yellow-500">{'★'.repeat(commande.avisClient.rating)}</span>
+                                    <span className="text-gray-300">{'★'.repeat(5 - commande.avisClient.rating)}</span>
+                                    <span className="ml-2 text-sm text-gray-600 dark:text-gray-300">
+                                        {commande.avisClient.rating}/5 — le {new Date(commande.avisClient.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
+                                    </span>
+                                </p>
+                                {commande.avisClient.commentaire && (
+                                    <p className="mt-2 text-gray-700 dark:text-gray-200 italic">« {commande.avisClient.commentaire} »</p>
+                                )}
+                            </div>
+                        )}
+
                         {/* Rapports/Commentaires (signalements problèmes, réserve My Truck) */}
                         <div className="lg:col-span-2 space-y-4">
                             <RapportManager

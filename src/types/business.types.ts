@@ -307,6 +307,8 @@ export interface CommandeMetier {
     };
     // Preuve de livraison — URL Cloudinary de la signature digitale du client/destinataire
     signatureClient?: string;
+    // Avis du client après livraison (note 1–5 et commentaire, enregistrés dans My Truck)
+    avisClient?: { rating: number; commentaire: string | null; createdAt: string } | null;
     magasin: MagasinInfo;
     chauffeurs: PersonnelInfo[];
     // Champs spécifiques aux cessions inter-magasins

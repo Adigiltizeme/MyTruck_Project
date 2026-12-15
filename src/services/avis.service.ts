@@ -41,6 +41,12 @@ export type ResultatDemandeAvis =
     | { envoye: true }
     | { envoye: false; raison: 'COMMANDE_INVALIDE' | 'DEJA_DEMANDE' | 'DEJA_NOTE' | 'SANS_TELEPHONE' | 'OPPOSITION' | 'MAGASIN_NON_AUTORISE' | 'ECHEC_SMS' };
 
+export interface NoteChauffeur {
+    chauffeurId: string;
+    moyenne: number;
+    total: number;
+}
+
 export interface MagasinAvis {
     id: string;
     nom: string;
@@ -90,6 +96,10 @@ class AvisService {
     // Administration
     list(params: { skip?: number; take?: number; maxRating?: number } = {}) {
         return apiService.get<{ data: AvisAdmin[]; meta: { total: number; skip: number; take: number } }>('/avis', params);
+    }
+
+    parChauffeur() {
+        return apiService.get<NoteChauffeur[]>('/avis/chauffeurs');
     }
 
     stats() {

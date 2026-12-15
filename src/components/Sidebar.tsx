@@ -156,12 +156,6 @@ const Sidebar = ({ onCloseMobile, isMobile }: SidebarProps) => {
       roles: ['admin', 'direction'],
     },
     {
-      name: 'Avis clients',
-      icon: StarIcon,
-      href: '/avis-clients',
-      roles: ['admin', 'direction'],
-    },
-    {
       name: 'Documents',
       icon: DocumentIcon,
       href: '/documents',
@@ -184,7 +178,13 @@ const Sidebar = ({ onCloseMobile, isMobile }: SidebarProps) => {
       icon: UserCircleIcon,
       href: '/profile',
       roles: ['admin', 'magasin', 'chauffeur', 'direction']
-    }
+    },
+    {
+      name: 'Avis clients',
+      icon: StarIcon,
+      href: '/avis-clients',
+      roles: ['admin', 'direction'],
+    },
   ];
 
   if (isAdminRole(user?.role)) {

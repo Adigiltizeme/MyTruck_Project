@@ -11,11 +11,13 @@ import {
     EyeIcon,
     MagnifyingGlassIcon
 } from '@heroicons/react/24/outline';
+import { StarIcon } from '@heroicons/react/24/solid';
 import { useApi } from '../../services/api.service';
 import { PersonnelInfo, ChauffeurStatus, MagasinInfo } from '../../types/business.types';
 import DependenciesModal from '../../components/DependenciesModal';
 import { isValidPhone } from '../../utils/contact-links';
 import PhoneLink from '../../components/PhoneLink';
+import { avisService, NoteChauffeur } from '../../services/avis.service';
 
 interface ChauffeurFormData {
     nom: string;
@@ -50,6 +52,7 @@ export default function ChauffeurManagement() {
     const [searchParams] = useSearchParams();
     const [chauffeurs, setChauffeurs] = useState<PersonnelInfo[]>([]);
     const [loading, setLoading] = useState(true);
+    const [notesChauffeurs, setNotesChauffeurs] = useState<Record<string, NoteChauffeur>>({});
     const [showModal, setShowModal] = useState(false);
     const [editingChauffeur, setEditingChauffeur] = useState<PersonnelInfo | null>(null);
     const [showDependenciesModal, setShowDependenciesModal] = useState(false);
@@ -128,6 +131,11 @@ export default function ChauffeurManagement() {
             const transformedChauffeurs = backendChauffeurs.map(transformBackendChauffeur);
 
             setChauffeurs(transformedChauffeurs);
+
+            // Notes des clients (avis My Truck) : affichage seulement, un échec ne bloque pas la liste
+            avisService.parChauffeur()
+                .then((notes) => setNotesChauffeurs(Object.fromEntries((notes || []).map((n) => [n.chauffeurId, n]))))
+                .catch(() => setNotesChauffeurs({}));
         } catch (error) {
             console.error('Erreur chargement chauffeurs:', error);
             // Fallback avec données vides pour éviter crashes
@@ -516,6 +524,16 @@ export default function ChauffeurManagement() {
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(chauffeur.status)}`}>
                                                     {chauffeur.status}
                                                 </span>
+                                                {notesChauffeurs[chauffeur.id] && (
+                                                    <span
+                                                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700"
+                                                        title={`Note moyenne des clients sur ${notesChauffeurs[chauffeur.id].total} avis`}
+                                                    >
+                                                        <StarIcon className="h-3.5 w-3.5 mr-0.5 text-amber-400" />
+                                                        {notesChauffeurs[chauffeur.id].moyenne.toFixed(1).replace('.', ',')}
+                                                        <span className="ml-1 text-amber-600/80">({notesChauffeurs[chauffeur.id].total})</span>
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="flex items-center space-x-4 mt-1 text-sm text-gray-500">

@@ -241,6 +241,9 @@ export class SimpleBackendService {
                 // ✅ Signature digitale du client/destinataire (preuve de livraison)
                 signatureClient: backendData.signatureClient || null,
 
+                // Avis du client après livraison (note interne My Truck)
+                avisClient: backendData.avisClient || null,
+
                 createdAt: backendData.createdAt,
                 updatedAt: backendData.updatedAt
             };
