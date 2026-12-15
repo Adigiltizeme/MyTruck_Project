@@ -38,6 +38,7 @@ import AdminManagement from './pages/admin/AdminManagement';
 import ContactsManagement from './pages/admin/ContactsManagement';
 import AnnouncementManagement from './pages/admin/AnnouncementManagement';
 import OffresSpecialesManagement from './pages/admin/OffresSpecialesManagement';
+import AvisManagement from './pages/admin/AvisManagement';
 import OrganisationsManagement from './pages/admin/OrganisationsManagement';
 import ClientManagement from './pages/magasin/ClientManagement';
 import CreneauxDisponibles from './pages/magasin/CreneauxDisponibles';
@@ -256,7 +257,7 @@ const App = () => {
 
         <Routes>
           {/* Routes publiques (sans authentification) */}
-          <Route path="/avis/:commandeId" element={<AvisClient />} />
+          <Route path="/avis/:token" element={<AvisClient />} />
           <Route path="/suivi/:token" element={<PublicTrackingPage />} />
           <Route path="/legal/:doc" element={<LegalPage />} />
 
@@ -345,6 +346,14 @@ const App = () => {
               element={
                 <ProtectedRoute allowedRoles={['admin', 'direction']}>
                   <AnnouncementManagement />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/avis-clients"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'direction']}>
+                  <AvisManagement />
                 </ProtectedRoute>
               }
             />

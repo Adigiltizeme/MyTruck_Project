@@ -15,6 +15,7 @@ import {
   MapIcon,
   MegaphoneIcon,
   GiftIcon,
+  StarIcon,
   BuildingOfficeIcon
 } from '@heroicons/react/24/outline';
 import { Clock, LogOutIcon, MessageCircleIcon } from 'lucide-react';
@@ -152,6 +153,12 @@ const Sidebar = ({ onCloseMobile, isMobile }: SidebarProps) => {
       name: 'Gestion Annonces',
       icon: MegaphoneIcon,
       href: '/announcements',
+      roles: ['admin', 'direction'],
+    },
+    {
+      name: 'Avis clients',
+      icon: StarIcon,
+      href: '/avis-clients',
       roles: ['admin', 'direction'],
     },
     {

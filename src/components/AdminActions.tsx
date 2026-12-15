@@ -9,6 +9,7 @@ import { isAdminRole } from '../utils/role-helpers';
 import { LiveTrackingMap } from './LiveTrackingMap';
 import { useDriverTracking } from '../hooks/useDriverTracking';
 import { DriverTrackingToggle } from './DriverTrackingToggle';
+import { avisService, libellesRaisonDemande } from '../services/avis.service';
 
 interface AdminActionsProps {
     commande: CommandeMetier;
@@ -35,6 +36,23 @@ const AdminActions: React.FC<AdminActionsProps> = ({ commande, chauffeurs, onUpd
     const [shareUrl, setShareUrl] = useState<string | null>(null);
     const [shareLoading, setShareLoading] = useState(false);
     const [shareCopied, setShareCopied] = useState(false);
+    const [avisEnvoi, setAvisEnvoi] = useState<{ loading: boolean; message: string | null }>({ loading: false, message: null });
+
+    // Demande d'avis manuelle (une seule par commande, même règle que l'envoi automatique)
+    const demanderAvis = async () => {
+        setAvisEnvoi({ loading: true, message: null });
+        try {
+            const res = await avisService.envoyerDemande(commande.id);
+            setAvisEnvoi({
+                loading: false,
+                message: res.envoye
+                    ? 'SMS de demande d’avis envoyé au client.'
+                    : libellesRaisonDemande[(res as { raison: string }).raison] || 'Envoi impossible.',
+            });
+        } catch {
+            setAvisEnvoi({ loading: false, message: 'Envoi impossible.' });
+        }
+    };
     const [currentChauffeurs, setCurrentChauffeurs] = useState<string[]>([]);
 
     const { dataService, isOnline } = useOffline();
@@ -612,6 +630,22 @@ const AdminActions: React.FC<AdminActionsProps> = ({ commande, chauffeurs, onUpd
                             )}
                         </div>
                     )}
+                </div>
+            )}
+
+            {/* Demande d'avis client (livraison client terminée) */}
+            {isAdminRole(user?.role) && commande.type !== 'INTER_MAGASIN' && commande.statuts?.livraison === 'LIVREE' && (
+                <div className="p-4 border rounded-lg">
+                    <h3 className="text-lg font-medium mb-2">⭐ Avis du client</h3>
+                    <p className="text-sm text-gray-600 mb-3">Envoie au client un SMS avec le lien pour noter sa livraison (un seul SMS par commande).</p>
+                    <button
+                        onClick={demanderAvis}
+                        disabled={avisEnvoi.loading}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                    >
+                        {avisEnvoi.loading ? 'Envoi…' : 'Demander un avis par SMS'}
+                    </button>
+                    {avisEnvoi.message && <p className="text-sm text-gray-700 mt-2">{avisEnvoi.message}</p>}
                 </div>
             )}
 

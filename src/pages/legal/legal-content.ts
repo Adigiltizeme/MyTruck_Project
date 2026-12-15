@@ -19,12 +19,12 @@ export const LEGAL_ENTITY = {
 };
 
 export const LEGAL_REVISION = {
-  version: '1.0',
-  date: '12 octobre 2026',
+  version: '1.1',
+  date: '15 décembre 2026',
   requiresReacceptance: false,
   summary:
-    "Première publication des mentions légales, des conditions générales d'utilisation et de la politique de confidentialité, " +
-    "incluant les notifications push et l'accès des administrateurs à l'application mobile.",
+    "Politique de confidentialité : ajout du SMS de demande d'avis envoyé après une livraison, " +
+    "de la liste d'opposition à ces SMS et des durées de conservation des avis.",
 };
 
 export type LegalDocKey = 'mentions-legales' | 'cgu' | 'confidentialite';
@@ -211,7 +211,8 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Messagerie : contenu des messages, expéditeur, date d\'envoi et de lecture.',
           'Formulaire de contact : nom du magasin, adresse, téléphone, e-mail, motif et message.',
           'Notifications push : identifiant technique de l\'appareil (jeton Expo) et plateforme (iOS ou Android), associés au compte connecté.',
-          'Avis clients : note et commentaire déposés après une livraison.',
+          'Avis clients : note et commentaire facultatif déposés après une livraison, via le lien personnel reçu par SMS.',
+          'Opposition aux SMS de demande d\'avis : empreinte chiffrée (SHA-256) du numéro de téléphone, et non le numéro lui-même.',
           'Données techniques stockées sur l\'appareil : jeton de connexion, préférences d\'affichage et cache hors ligne. La plateforme n\'utilise aucun cookie publicitaire ni outil de mesure d\'audience.',
         ],
       },
@@ -224,6 +225,9 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Permettre les échanges entre direction, magasins et chauffeurs (intérêt légitime).',
           'Sécuriser les comptes et cloisonner les données entre structures (intérêt légitime et obligation de sécurité).',
           'Établir les devis et factures et les conserver (obligation légale).',
+          'Recueillir l\'avis du destinataire après sa livraison (intérêt légitime d\'améliorer nos services). My Truck en est responsable de traitement : un seul SMS est envoyé, sans relance, entre 9 h et 20 h, à partir du numéro transmis par le magasin. ' +
+          'Il ne contient aucune offre commerciale. Le lien du SMS permet de refuser ces envois à tout moment ; vous pouvez aussi écrire à ' + LEGAL_ENTITY.email + '. ' +
+          'Après la note, un lien vers Google est proposé à tous, quelle que soit la note ; un avis publié sur Google relève alors des conditions de Google.',
           'Envoyer des notifications push et accéder à la position, à la caméra et aux photos du téléphone : uniquement après autorisation donnée dans les réglages de l\'appareil.',
         ],
       },
@@ -260,6 +264,9 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Messages : [À compléter : durée retenue].',
           'Jeton de notification push : jusqu\'à la déconnexion de l\'application, sa désinstallation ou la désactivation des notifications.',
           'Devis et factures : 10 ans (article L123-22 du Code de commerce).',
+          'Avis clients : 3 ans après leur dépôt, puis effacement automatique du commentaire (seule la note reste, pour les statistiques).',
+          'Numéro de téléphone pour la demande d\'avis : aucune copie n\'est faite pour cet usage ; le numéro suit la durée de conservation des destinataires des livraisons.',
+          'Liste d\'opposition aux SMS de demande d\'avis : 3 ans, puis suppression automatique.',
         ],
       },
       {
