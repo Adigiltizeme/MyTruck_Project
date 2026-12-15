@@ -100,6 +100,7 @@ export interface CessionFormData {
         longueur?: number;
         poids?: number;
         autresArticles?: number;
+        autresArticlesPoids?: number; // Poids unitaire (kg) des autres articles, comme les livraisons
     }>;
     motif?: string;
     priorite?: 'Normale' | 'Urgente' | 'Planifiée';

@@ -101,7 +101,8 @@ const AdminActions: React.FC<AdminActionsProps> = ({ commande, chauffeurs, onUpd
             setShareUrl(data.url);
 
             const creneau = commande.livraison?.creneau;
-            const adresse = commande.adresseLivraison || commande.client?.adresse?.ligne1;
+            const adresse = commande.adresseLivraison
+                || (commande.type === 'INTER_MAGASIN' ? commande.magasinDestination?.address : commande.client?.adresse?.ligne1);
             const lignes = [
                 `📦 Commande : ${commande.numeroCommande}`,
                 creneau ? `🕐 Créneau : ${creneau}` : null,
