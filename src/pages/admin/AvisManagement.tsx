@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
-import { avisService, AvisAdmin, ReglagesAvis, StatsAvis } from '../../services/avis.service';
+import { avisService, AvisAdmin, MagasinAvis, ReglagesAvis, StatsAvis } from '../../services/avis.service';
 
 const messageErreur = (e: unknown, defaut: string) => (e instanceof Error && e.message) || defaut;
 const jourAffiche = (d: string) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
@@ -22,6 +22,7 @@ const AvisManagement: React.FC = () => {
     const [seulementNegatifs, setSeulementNegatifs] = useState(false);
     const [stats, setStats] = useState<StatsAvis | null>(null);
     const [reglages, setReglages] = useState<ReglagesAvis | null>(null);
+    const [magasins, setMagasins] = useState<MagasinAvis[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -37,9 +38,10 @@ const AvisManagement: React.FC = () => {
     const charger = async () => {
         setLoading(true);
         try {
-            const [s, r] = await Promise.all([avisService.stats(), avisService.getReglages()]);
+            const [s, r, m] = await Promise.all([avisService.stats(), avisService.getReglages(), avisService.listMagasins()]);
             setStats(s);
             setReglages(r);
+            setMagasins(m);
             await chargerListe(0, seulementNegatifs);
             setError(null);
         } catch (e) {
@@ -84,6 +86,16 @@ const AvisManagement: React.FC = () => {
             setError(messageErreur(e, 'Enregistrement impossible'));
         } finally {
             setSaving(false);
+        }
+    };
+
+    // Refus (ou accord) transmis par un magasin, par écrit ou par téléphone
+    const basculerMagasin = async (m: MagasinAvis) => {
+        try {
+            const res = await avisService.setSmsAvisMagasin(m.id, !m.smsAvisActif);
+            setMagasins(list => list.map(x => (x.id === m.id ? { ...x, smsAvisActif: res.smsAvisActif } : x)));
+        } catch (e) {
+            setError(messageErreur(e, 'Modification impossible'));
         }
     };
 
@@ -161,6 +173,44 @@ const AvisManagement: React.FC = () => {
                             >
                                 {saving ? 'Enregistrement…' : 'Enregistrer'}
                             </button>
+                        </div>
+                    )}
+
+                    {magasins.length > 0 && (
+                        <div className="mb-8 p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                            <h2 className="text-xl font-semibold mb-1">Magasins</h2>
+                            <p className="text-sm text-gray-600 mb-4">
+                                Un SMS n’est envoyé que pour les magasins qui ont accepté les CGU (section 11) et n’ont pas refusé ces SMS.
+                            </p>
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full text-sm">
+                                    <thead className="text-left text-gray-600">
+                                        <tr>
+                                            <th className="py-2 pr-4">Magasin</th>
+                                            <th className="py-2 pr-4">CGU acceptées</th>
+                                            <th className="py-2">SMS de demande d’avis</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {magasins.map(m => (
+                                            <tr key={m.id} className="border-t border-gray-100">
+                                                <td className="py-2 pr-4">{m.nom}</td>
+                                                <td className="py-2 pr-4">
+                                                    {m.cguVersionAcceptee
+                                                        ? `Version ${m.cguVersionAcceptee}${m.cguAccepteeAt ? ` le ${jourAffiche(m.cguAccepteeAt)}` : ''}`
+                                                        : <span className="text-amber-700">En attente</span>}
+                                                </td>
+                                                <td className="py-2">
+                                                    <label className="inline-flex items-center gap-2">
+                                                        <input type="checkbox" checked={m.smsAvisActif} onChange={() => basculerMagasin(m)} />
+                                                        {m.smsAvisActif ? 'Autorisés' : 'Refusés'}
+                                                    </label>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     )}
 

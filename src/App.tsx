@@ -49,6 +49,7 @@ import AvisClient from './pages/AvisClient';
 import PublicTrackingPage from './pages/PublicTrackingPage';
 import LegalPage from './pages/legal/LegalPage';
 import { UpdateAnnouncement } from './components/UpdateAnnouncement';
+import { CguAcceptanceGate } from './components/CguAcceptanceGate';
 import { useCommandesRealtime } from './hooks/useCommandesRealtime';
 
 const App = () => {
@@ -254,6 +255,9 @@ const App = () => {
 
         {/* Annonces de mise à jour */}
         <UpdateAnnouncement />
+
+        {/* Acceptation des CGU par les comptes magasin (bloquante) */}
+        <CguAcceptanceGate />
 
         <Routes>
           {/* Routes publiques (sans authentification) */}

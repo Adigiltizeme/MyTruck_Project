@@ -6,6 +6,7 @@ import { apiService } from '../../services/api.service';
 import { useOffline } from '../../contexts/OfflineContext';
 import { normalizeMagasin, normalizeChauffeur } from '../../utils/data-normalization';
 import { isAdminRole } from '../../utils/role-helpers';
+import { SmsAvisMagasinSetting } from '../../components/SmsAvisMagasinSetting';
 
 const Profile = () => {
   const { user, logout, updateUserInfo, changePassword } = useAuth();
@@ -595,6 +596,8 @@ const Profile = () => {
           )}
         </div>
       </div>
+      {/* Avis clients : réglage du magasin (compte magasin réel, pas une simulation admin) */}
+      {(user?.originalRole || user?.role) === 'magasin' && <SmsAvisMagasinSetting />}
       {/* Section de sécurité */}
       <div className="bg-white p-6 rounded-lg shadow mb-6">
         <h2 className="text-lg font-medium mb-4">Sécurité</h2>

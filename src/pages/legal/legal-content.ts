@@ -16,15 +16,18 @@ export const LEGAL_ENTITY = {
   email: 'contact@mytruck-com.net',
   telephone: '06 22 15 62 60',
   tribunal: 'Créteil',
+  // Adresse publique du site (aussi valable depuis l'application de bureau, où l'origine est file://)
+  siteWeb: import.meta.env.VITE_PUBLIC_SITE_URL || 'https://mytruck-transport.vercel.app',
 };
 
 export const LEGAL_REVISION = {
-  version: '1.1',
+  // À changer en même temps que CGU_VERSION (my-truck-api/src/common/legal-version.ts)
+  version: '1.2',
   date: '15 décembre 2026',
-  requiresReacceptance: false,
+  requiresReacceptance: true,
   summary:
-    "Politique de confidentialité : ajout du SMS de demande d'avis envoyé après une livraison, " +
-    "de la liste d'opposition à ces SMS et des durées de conservation des avis.",
+    "CGU : nouvelle section « Demande d'avis des destinataires » (SMS unique après la livraison, que le magasin peut refuser), " +
+    "acceptation demandée aux comptes magasin. Politique de confidentialité : SMS de demande d'avis, liste d'opposition et durées de conservation des avis.",
 };
 
 export type LegalDocKey = 'mentions-legales' | 'cgu' | 'confidentialite';
@@ -170,14 +173,22 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
         paragraphs: ['Les traitements de données personnelles sont décrits dans la politique de confidentialité.'],
       },
       {
-        title: '11. Modification des conditions',
+        title: '11. Demande d\'avis des destinataires',
+        paragraphs: [
+          'Le magasin autorise My Truck à utiliser le nom et le numéro de téléphone du destinataire qu\'il saisit pour lui envoyer, après la livraison, ' +
+          'un seul SMS de demande d\'avis sur la prestation de My Truck. My Truck est responsable de ce traitement. Le magasin informe le destinataire au moment de la saisie. ' +
+          `Il peut refuser ces envois à tout moment, depuis son profil ou en écrivant à ${E.email}.`,
+        ],
+      },
+      {
+        title: '12. Modification des conditions',
         paragraphs: [
           'Les présentes conditions peuvent évoluer. La date et la version en vigueur figurent en bas de page. ' +
           'En cas de changement des droits ou obligations des utilisateurs, ceux-ci en sont informés avant l\'entrée en vigueur.',
         ],
       },
       {
-        title: '12. Droit applicable',
+        title: '13. Droit applicable',
         paragraphs: [
           `Les présentes conditions sont soumises au droit français. À défaut de résolution amiable, tout litige relève des tribunaux compétents de ${E.tribunal}.`,
         ],
@@ -210,6 +221,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Géolocalisation des chauffeurs : position GPS transmise environ toutes les 30 secondes pendant une livraison en cours, y compris lorsque l\'application est en arrière-plan.',
           'Messagerie : contenu des messages, expéditeur, date d\'envoi et de lecture.',
           'Formulaire de contact : nom du magasin, adresse, téléphone, e-mail, motif et message.',
+          'Acceptation des CGU par les comptes magasin : compte et e-mail, magasin, version acceptée, date et heure.',
           'Notifications push : identifiant technique de l\'appareil (jeton Expo) et plateforme (iOS ou Android), associés au compte connecté.',
           'Avis clients : note et commentaire facultatif déposés après une livraison, via le lien personnel reçu par SMS.',
           'Opposition aux SMS de demande d\'avis : empreinte chiffrée (SHA-256) du numéro de téléphone, et non le numéro lui-même.',
@@ -225,7 +237,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Permettre les échanges entre direction, magasins et chauffeurs (intérêt légitime).',
           'Sécuriser les comptes et cloisonner les données entre structures (intérêt légitime et obligation de sécurité).',
           'Établir les devis et factures et les conserver (obligation légale).',
-          'Recueillir l\'avis du destinataire après sa livraison (intérêt légitime d\'améliorer nos services). My Truck en est responsable de traitement : un seul SMS est envoyé, sans relance, entre 9 h et 20 h, à partir du numéro transmis par le magasin. ' +
+          'Recueillir l\'avis du destinataire après sa livraison (intérêt légitime d\'améliorer nos services). My Truck en est responsable de traitement : un seul SMS est envoyé, sans relance, entre 9 h et 20 h, à partir du numéro transmis par le magasin, si celui-ci l\'a autorisé. ' +
           'Il ne contient aucune offre commerciale. Le lien du SMS permet de refuser ces envois à tout moment ; vous pouvez aussi écrire à ' + LEGAL_ENTITY.email + '. ' +
           'Après la note, un lien vers Google est proposé à tous, quelle que soit la note ; un avis publié sur Google relève alors des conditions de Google.',
           'Envoyer des notifications push et accéder à la position, à la caméra et aux photos du téléphone : uniquement après autorisation donnée dans les réglages de l\'appareil.',
@@ -264,6 +276,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Messages : [À compléter : durée retenue].',
           'Jeton de notification push : jusqu\'à la déconnexion de l\'application, sa désinstallation ou la désactivation des notifications.',
           'Devis et factures : 10 ans (article L123-22 du Code de commerce).',
+          'Acceptations des CGU : pendant la relation avec le magasin, puis 5 ans (délai de prescription, article 2224 du Code civil), comme preuve.',
           'Avis clients : 3 ans après leur dépôt, puis effacement automatique du commentaire (seule la note reste, pour les statistiques).',
           'Numéro de téléphone pour la demande d\'avis : aucune copie n\'est faite pour cet usage ; le numéro suit la durée de conservation des destinataires des livraisons.',
           'Liste d\'opposition aux SMS de demande d\'avis : 3 ans, puis suppression automatique.',

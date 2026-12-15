@@ -39,7 +39,15 @@ export interface AvisPublic {
 
 export type ResultatDemandeAvis =
     | { envoye: true }
-    | { envoye: false; raison: 'COMMANDE_INVALIDE' | 'DEJA_DEMANDE' | 'DEJA_NOTE' | 'SANS_TELEPHONE' | 'OPPOSITION' | 'ECHEC_SMS' };
+    | { envoye: false; raison: 'COMMANDE_INVALIDE' | 'DEJA_DEMANDE' | 'DEJA_NOTE' | 'SANS_TELEPHONE' | 'OPPOSITION' | 'MAGASIN_NON_AUTORISE' | 'ECHEC_SMS' };
+
+export interface MagasinAvis {
+    id: string;
+    nom: string;
+    cguVersionAcceptee: string | null;
+    cguAccepteeAt: string | null;
+    smsAvisActif: boolean;
+}
 
 export const libellesRaisonDemande: Record<string, string> = {
     COMMANDE_INVALIDE: "La commande doit être une livraison client au statut « Livrée ».",
@@ -47,6 +55,7 @@ export const libellesRaisonDemande: Record<string, string> = {
     DEJA_NOTE: 'Le client a déjà donné son avis.',
     SANS_TELEPHONE: 'Aucun numéro de téléphone valide pour ce client.',
     OPPOSITION: 'Le client a refusé les SMS de demande d’avis.',
+    MAGASIN_NON_AUTORISE: 'Le magasin n’a pas encore accepté les CGU ou a refusé les SMS de demande d’avis.',
     ECHEC_SMS: "L'envoi du SMS a échoué.",
 };
 
@@ -93,6 +102,14 @@ class AvisService {
 
     updateReglages(dto: Partial<ReglagesAvis>) {
         return apiService.put<ReglagesAvis>('/avis/reglages', dto);
+    }
+
+    listMagasins() {
+        return apiService.get<MagasinAvis[]>('/avis/magasins');
+    }
+
+    setSmsAvisMagasin(magasinId: string, actif: boolean) {
+        return apiService.put<{ success: boolean; smsAvisActif: boolean }>(`/avis/magasins/${magasinId}`, { actif });
     }
 
     envoyerDemande(commandeId: string) {

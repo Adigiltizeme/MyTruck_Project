@@ -1,3 +1,4 @@
+import { LEGAL_ENTITY } from '../../pages/legal/legal-content';
 import { CommandeMetier } from "../../types/business.types";
 import { ValidationErrors } from "../../types/validation.types";
 import { AddressSuggestion, ClientFormProps } from "../../types/form.types"; // Adjust the import path as necessary
@@ -146,6 +147,10 @@ export const ClientForm: React.FC<ClientFormProps> = ({ data, errors, onChange, 
                     onChange={onChange}
                     type="tel"
                 />
+                <p className="text-xs text-gray-500 col-span-2">
+                    À indiquer au client : « Votre numéro est transmis à My Truck, notre transporteur, pour la livraison et pour un SMS unique vous demandant votre avis
+                    (opposition : {LEGAL_ENTITY.email} ; détails : {LEGAL_ENTITY.siteWeb}/legal/confidentialite). »
+                </p>
             </div>
             <div className="space-y-4 relative">
                 {isEditing ? (
