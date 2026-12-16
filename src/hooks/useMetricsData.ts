@@ -17,6 +17,7 @@ export const useMetricsData = (filters: FilterOptions) => {
         filters.dateRange,
         filters.store,
         filters.driver,
+        filters.secteur,
         filters.startDate,
         filters.endDate,
         filters.customDateRange?.start,
@@ -42,7 +43,11 @@ export const useMetricsData = (filters: FilterOptions) => {
                     simpleBackendService.getChauffeurs()
                 ];
 
-                const [commandes, magasins, chauffeurs] = await Promise.all(promises);
+                const [toutesCommandes, magasins, chauffeurs] = await Promise.all(promises);
+                // Filtre secteur appliqué à la source : tous les chiffres en tiennent compte
+                const commandes = filters.secteur
+                    ? toutesCommandes.filter((c: { secteur?: { id?: string } | null }) => c.secteur?.id === filters.secteur)
+                    : toutesCommandes;
 
                 console.log(`📊 Données récupérées: ${commandes.length} commandes, ${magasins.length} magasins, ${chauffeurs.length} chauffeurs`);
                 console.log(`📊 Source de données unifiée: simpleBackendService.getCommandes() (même que Deliveries.tsx)`);

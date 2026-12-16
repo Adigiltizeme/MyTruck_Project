@@ -7,6 +7,7 @@ import { useOffline } from '../../contexts/OfflineContext';
 import { normalizeMagasin, normalizeChauffeur } from '../../utils/data-normalization';
 import { isAdminRole } from '../../utils/role-helpers';
 import { SmsAvisMagasinSetting } from '../../components/SmsAvisMagasinSetting';
+import SecteursManager from '../../components/secteurs/SecteursManager';
 
 const Profile = () => {
   const { user, logout, updateUserInfo, changePassword } = useAuth();
@@ -598,6 +599,13 @@ const Profile = () => {
       </div>
       {/* Avis clients : réglage du magasin (compte magasin réel, pas une simulation admin) */}
       {(user?.originalRole || user?.role) === 'magasin' && <SmsAvisMagasinSetting />}
+      {/* Secteurs du magasin (ex. Animalerie, Jardinerie) et vendeurs rattachés */}
+      {user?.role === 'magasin' && user.storeId && (
+        <div className="bg-white p-6 rounded-lg shadow mb-6">
+          <h2 className="text-lg font-medium mb-4">Secteurs du magasin</h2>
+          <SecteursManager magasinId={user.storeId} vendeursConnus={actualUserData?.managers || []} />
+        </div>
+      )}
       {/* Section de sécurité */}
       <div className="bg-white p-6 rounded-lg shadow mb-6">
         <h2 className="text-lg font-medium mb-4">Sécurité</h2>

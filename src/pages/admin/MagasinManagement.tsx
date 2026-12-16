@@ -17,6 +17,7 @@ import { useApi } from '../../services/api.service';
 import { MagasinInfo, PersonnelInfo } from '../../types/business.types';
 import { normalizeMagasin } from '../../utils/data-normalization';
 import DependenciesModal from '../../components/DependenciesModal';
+import SecteursManager from '../../components/secteurs/SecteursManager';
 import { isValidPhone, isValidAddress } from '../../utils/contact-links';
 import PhoneLink from '../../components/PhoneLink';
 import AddressLink from '../../components/AddressLink';
@@ -81,15 +82,6 @@ export default function MagasinManagement() {
     const [passwordConfirmation, setPasswordConfirmation] = useState('');
 
     const apiService = useApi();
-    const categoriesDisponibles = [
-        'Plantes d\'intérieur',
-        'Plantes d\'extérieur',
-        'Arbres et arbustes',
-        'Mobilier de jardin',
-        'Outillage',
-        'Décoration extérieure'
-    ];
-
     useEffect(() => {
         console.log('État selectedMagasinForDependencies changé:', selectedMagasinForDependencies);
         console.log('État showDependenciesModal changé:', showDependenciesModal);
@@ -873,35 +865,17 @@ export default function MagasinManagement() {
                                     </div>
                                 </div>
 
-                                {/* Catégories */}
+                                {/* Secteurs du magasin (remplacent les anciennes catégories, conservées en base) */}
                                 <div className="bg-green-50 p-4 rounded-lg">
-                                    <h4 className="text-md font-medium text-gray-800 mb-3">Catégories de produits</h4>
-                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                                        {categoriesDisponibles.map((categorie) => (
-                                            <label key={categorie} className="flex items-center space-x-2 text-sm">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.categories?.includes(categorie)}
-                                                    onChange={(e) => {
-                                                        const categories = formData.categories || [];
-                                                        if (e.target.checked) {
-                                                            setFormData(prev => ({
-                                                                ...prev,
-                                                                categories: [...categories, categorie]
-                                                            }));
-                                                        } else {
-                                                            setFormData(prev => ({
-                                                                ...prev,
-                                                                categories: categories.filter(c => c !== categorie)
-                                                            }));
-                                                        }
-                                                    }}
-                                                    className="rounded border-gray-300 text-primary focus:ring-primary"
-                                                />
-                                                <span>{categorie}</span>
-                                            </label>
-                                        ))}
-                                    </div>
+                                    <h4 className="text-md font-medium text-gray-800 mb-3">Secteurs du magasin</h4>
+                                    {editingMagasin?.id ? (
+                                        <SecteursManager
+                                            magasinId={editingMagasin.id}
+                                            vendeursConnus={(editingMagasin as { managers?: string[] }).managers || []}
+                                        />
+                                    ) : (
+                                        <p className="text-sm text-gray-600">Enregistrez d'abord le magasin pour lui ajouter des secteurs.</p>
+                                    )}
                                 </div>
 
                                 {/* Gestion du compte utilisateur */}

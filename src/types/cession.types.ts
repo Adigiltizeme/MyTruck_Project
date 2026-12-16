@@ -110,4 +110,5 @@ export interface CessionFormData {
     equipiers?: number;
     tarifHT?: number;
     prenom_vendeur?: string; // ✅ Vendeur du magasin demandeur
+    secteur_id?: string; // Secteur du magasin demandeur
 }

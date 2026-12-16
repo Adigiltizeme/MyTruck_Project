@@ -37,6 +37,7 @@ export interface ValidationErrors {
         name?: string;
         address?: string;
         manager?: string;
+        secteur?: string;
     };
     magasinDestination?: {
         id?: string;

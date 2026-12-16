@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { CommandeMetier } from '../../types/business.types';
 import Pagination from '../../components/Pagination';
 import CommandeDetails from '../../components/CommandeDetails';
+import SecteurBadge from '../../components/secteurs/SecteurBadge';
+import { secteurVuPar } from '../../services/secteurs.service';
 import { useAuth } from '../../contexts/AuthContext';
 // import { useAirtable } from '../../hooks/useAirtable';
 import { RoleSelector } from '../../components/RoleSelector';
@@ -91,18 +93,54 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         return data;
     }, [data, user?.role, user?.storeId, user?.driverId]);
 
+    // Filtre par secteur (ex. Animalerie) : options tirées des commandes visibles, choix mémorisé sur ce poste
+    const cleFiltreSecteur = `mytruck.filtreSecteur.${user?.id || 'anonyme'}.${type || 'CLIENT'}`;
+    const [secteurFilter, setSecteurFilter] = useState<string>(() => {
+        try { return localStorage.getItem(cleFiltreSecteur) || 'all'; } catch { return 'all'; }
+    });
+    useEffect(() => {
+        try { localStorage.setItem(cleFiltreSecteur, secteurFilter); } catch { /* stockage indisponible */ }
+    }, [cleFiltreSecteur, secteurFilter]);
+
+    // Un magasin ne voit que ses propres secteurs (pas celui du demandeur d'une cession dont il est le cédant)
+    const magasinVue = user?.role === 'magasin' ? user.storeId : null;
+    const secteurDe = (c: CommandeMetier) => secteurVuPar(c, magasinVue);
+    const secteursDisponibles = useMemo(() => {
+        const parId = new Map<string, string>();
+        filteredByRoleData.forEach((c) => { const s = secteurVuPar(c, magasinVue); if (s) parId.set(s.id, s.nom); });
+        return Array.from(parId, ([id, nom]) => ({ id, nom })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    }, [filteredByRoleData, magasinVue]);
+    const avecSansSecteur = useMemo(
+        () => secteursDisponibles.length > 0 && filteredByRoleData.some((c) => !secteurVuPar(c, magasinVue)),
+        [secteursDisponibles.length, filteredByRoleData, magasinVue]
+    );
+
+    // Secteur mémorisé qui n'existe plus dans la liste : on revient à « Tous »
+    useEffect(() => {
+        if (loading || secteurFilter === 'all') return;
+        if (secteurFilter === 'none' ? !avecSansSecteur : !secteursDisponibles.some((s) => s.id === secteurFilter)) {
+            setSecteurFilter('all');
+        }
+    }, [loading, secteurFilter, secteursDisponibles, avecSansSecteur]);
+
+    const filteredBySecteurData = useMemo(() => {
+        if (secteurFilter === 'all') return filteredByRoleData;
+        if (secteurFilter === 'none') return filteredByRoleData.filter((c) => !secteurVuPar(c, magasinVue));
+        return filteredByRoleData.filter((c) => secteurVuPar(c, magasinVue)?.id === secteurFilter);
+    }, [filteredByRoleData, secteurFilter, magasinVue]);
+
     // ✅ FILTRAGE TEMPOREL après le filtrage par rôle
     const filteredByTemporalData = useMemo(() => {
         console.log('🔍 DEBUG - Filtre temporel actuel:', temporalFilter);
 
-        if (temporalFilter === 'all') return filteredByRoleData;
+        if (temporalFilter === 'all') return filteredBySecteurData;
 
         const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
         const tomorrowDate = new Date();
         tomorrowDate.setDate(tomorrowDate.getDate() + 1);
         const tomorrowStr = tomorrowDate.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 
-        const filtered = filteredByRoleData.filter(item => {
+        const filtered = filteredBySecteurData.filter(item => {
             const livraisonDate = item.dates?.livraison || item.dateLivraison;
             if (!livraisonDate) return false;
 
@@ -117,9 +155,9 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
             }
         });
 
-        console.log(`🔍 DEBUG - Résultats filtrés (${temporalFilter}):`, filtered.length, 'sur', filteredByRoleData.length);
+        console.log(`🔍 DEBUG - Résultats filtrés (${temporalFilter}):`, filtered.length, 'sur', filteredBySecteurData.length);
         return filtered;
-    }, [filteredByRoleData, temporalFilter]);
+    }, [filteredBySecteurData, temporalFilter]);
 
     // Filtrer par date après le filtrage par rôle et temporel
     const filteredData: CommandeMetier[] = useMemo(() => {
@@ -144,14 +182,14 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         const tomorrowStr = tomorrowDateCount.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 
         const counts = {
-            all: filteredByRoleData.length,
+            all: filteredBySecteurData.length,
             today: 0,
             tomorrow: 0,
             upcoming: 0,
             history: 0
         };
 
-        filteredByRoleData.forEach((item) => {
+        filteredBySecteurData.forEach((item) => {
             const livraisonDate = item.dates?.livraison || item.dateLivraison;
             if (!livraisonDate) return;
 
@@ -181,7 +219,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
 
         console.log('🔍 DEBUG - Compteurs unifiés:', counts);
         return counts;
-    }, [filteredByRoleData]);
+    }, [filteredBySecteurData]);
 
     const { clearDraft } = useDraftStorage();
 
@@ -638,7 +676,8 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                     vehicule: commande.livraison?.vehicule || '',
                     equipiers: commande.livraison?.equipiers || 0,
                     tarifHT: commande.financier?.tarifHT || 0,
-                    prenom_vendeur: commande.magasin?.manager || '' // ✅ Vendeur du magasin demandeur
+                    prenom_vendeur: commande.magasin?.manager || '', // ✅ Vendeur du magasin demandeur
+                    secteur_id: commande.secteurId || '' // Secteur du magasin demandeur
                 };
 
                 // ✅ Magasin origine (cédant) : mode liste OU mode manuel (étape 2)
@@ -988,6 +1027,31 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                     </div>
                 </div>
 
+                {/* Filtre par secteur (affiché seulement si des commandes ont un secteur) */}
+                {secteursDisponibles.length > 0 && (
+                    <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrer par secteur">
+                        <span className="text-sm text-gray-500 shrink-0">Secteur :</span>
+                        {[
+                            { id: 'all', nom: 'Tous' },
+                            ...secteursDisponibles,
+                            ...(avecSansSecteur ? [{ id: 'none', nom: 'Sans secteur' }] : []),
+                        ].map((s) => (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setSecteurFilter(s.id)}
+                                aria-pressed={secteurFilter === s.id}
+                                className={`px-3 py-1 rounded-full text-sm border transition-colors ${secteurFilter === s.id
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-gray-700 border-gray-300 hover:border-indigo-400'
+                                    }`}
+                            >
+                                {s.nom}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {/* Sélecteur de dates */}
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-4">
                     <span className="text-sm text-gray-500 shrink-0">Date:</span>
@@ -1089,9 +1153,9 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                     <div className="mb-2 text-sm text-gray-500 dark:bg-gray-800 p-4">
                         <div className="flex items-center justify-between">
                             <div>
-                                {filteredByRoleData.length !== data.length && (
+                                {filteredBySecteurData.length !== data.length && (
                                     <div>
-                                        Affichage de {filteredByRoleData.length} commandes
+                                        Affichage de {filteredBySecteurData.length} commandes
                                         {user?.role === 'magasin' && ` pour ${user.storeName || 'ce magasin'}`}
                                         {user?.role === 'chauffeur' && ` assignées à ${user.driverName || 'ce chauffeur'}`}
                                     </div>
@@ -1123,7 +1187,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                                             Total général{user?.role === 'magasin' && user.storeName ? ` (${user.storeName})` : ''} :
                                         </span>
                                         <span className="text-lg font-bold text-blue-700 dark:text-blue-200">
-                                            {filteredByRoleData
+                                            {filteredBySecteurData
                                                 .filter(cmd =>
                                                     cmd.statuts?.livraison === 'LIVREE' &&
                                                     cmd.financier?.tarifHT &&
@@ -1133,7 +1197,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                                                 .toFixed(2)}€
                                         </span>
                                         <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                                            ({filteredByRoleData.filter(cmd => cmd.statuts?.livraison === 'LIVREE').length} livrées)
+                                            ({filteredBySecteurData.filter(cmd => cmd.statuts?.livraison === 'LIVREE').length} livrées)
                                         </span>
                                     </div>
                                 </div>
@@ -1184,6 +1248,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                                     <div>
                                         <h3 className="font-medium text-gray-900 dark:text-gray-100">
                                             {commande.numeroCommande || 'N/A'}
+                                            <SecteurBadge nom={secteurDe(commande)?.nom} className="ml-2 align-middle" />
                                         </h3>
                                         <p className="text-sm text-gray-600 dark:text-gray-400">
                                             {type === 'INTER_MAGASIN' ? (
@@ -1344,6 +1409,9 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
                                                 {commande.numeroCommande || 'N/A'}
+                                                {secteurDe(commande) && (
+                                                    <div className="mt-1"><SecteurBadge nom={secteurDe(commande)?.nom} /></div>
+                                                )}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
                                                 {type === 'INTER_MAGASIN' ? (

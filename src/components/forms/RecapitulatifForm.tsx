@@ -2,6 +2,7 @@ import { CommandeMetier } from "../../types/business.types";
 import { RecapitulatifFormProps } from "../../types/form.types";
 import { VehicleValidationService } from "../../services/vehicle-validation.service";
 import FormInput from "./FormInput";
+import SecteurSelect from "../secteurs/SecteurSelect";
 
 export const RecapitulatifForm: React.FC<RecapitulatifFormProps> = ({ data, errors, onChange, showErrors = false, isCession = false }) => {
     const getDeliveryConditions = () => {
@@ -329,7 +330,7 @@ export const RecapitulatifForm: React.FC<RecapitulatifFormProps> = ({ data, erro
             <div className="mt-4 text-sm text-gray-500">
                 Veuillez vérifier ces informations avant de confirmer la commande.
             </div>
-            <div className="mt-6 p-4 py-4 bg-white flex justify-between">
+            <div className="mt-6 p-4 py-4 bg-white flex flex-wrap gap-6 justify-between">
                 <FormInput
                     label="Nom du vendeur"
                     name="magasin.manager"
@@ -341,6 +342,16 @@ export const RecapitulatifForm: React.FC<RecapitulatifFormProps> = ({ data, erro
                     readOnly={false}
                     placeholder="Entrez le nom du vendeur"
                 />
+                {/* Secteur du magasin (le demandeur pour une cession), seulement à la création */}
+                {!data.id && (
+                    <SecteurSelect
+                        magasinId={data.magasin?.id}
+                        value={data.secteurId}
+                        vendeur={data.magasin?.manager}
+                        error={showErrors ? errors.magasin?.secteur : undefined}
+                        onChange={onChange}
+                    />
+                )}
             </div>
         </div>
     )

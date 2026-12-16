@@ -13,6 +13,8 @@ import { simpleBackendService } from '../../services/simple-backend.service';
 import { isAdminRole } from '../../utils/role-helpers';
 import { useDriverTracking } from '../../hooks/useDriverTracking';
 import { useNavigate } from 'react-router-dom';
+import { useSecteurs } from '../../hooks/useSecteurs';
+import { SecteurBreakdown } from './SecteurBreakdown';
 
 interface UnifiedDashboardProps {
     role: UserRole;
@@ -104,8 +106,13 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({
     };
 
     const handleStoreChange = (storeId: string) => {
-        setFilters(prev => ({ ...prev, store: storeId }));
+        // Les secteurs dépendent du magasin : on repart de « Tous les secteurs »
+        setFilters(prev => ({ ...prev, store: storeId, secteur: '' }));
     };
+
+    // Secteurs du magasin affiché (le sien pour un magasin, celui choisi pour un admin)
+    const magasinSecteurs = role === 'chauffeur' ? null : (filters.store || null);
+    const { secteurs: secteursMagasin } = useSecteurs(magasinSecteurs);
 
     const handleDriverChange = (driverId: string) => {
         setFilters(prev => ({ ...prev, driver: driverId }));
@@ -242,6 +249,20 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({
                         </select>
                     )}
 
+                    {secteursMagasin.length > 0 && (
+                        <select
+                            value={filters.secteur || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, secteur: e.target.value }))}
+                            className="border rounded-lg px-3 py-2 bg-white"
+                            aria-label="Filtrer par secteur"
+                        >
+                            <option value="">Tous les secteurs</option>
+                            {secteursMagasin.map((s) => (
+                                <option key={s.id} value={s.id}>{s.nom}{s.actif ? '' : ' (désactivé)'}</option>
+                            ))}
+                        </select>
+                    )}
+
                     {shouldShowDriverFilter && (
                         <select
                             value={filters.driver}
@@ -298,6 +319,9 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({
                     color="#8B5CF6"
                 />
             </div>
+
+            {/* Chiffres par secteur (si des commandes de la période ont un secteur) */}
+            {role !== 'chauffeur' && <SecteurBreakdown commandes={dashboardData.commandes || []} magasinId={filters.store || null} />}
 
             {/* ✅ Widget GPS Tracking pour Admins */}
             {isAdminRole(role) && (

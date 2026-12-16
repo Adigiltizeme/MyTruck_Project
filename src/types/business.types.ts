@@ -309,6 +309,12 @@ export interface CommandeMetier {
     signatureClient?: string;
     // Avis du client après livraison (note 1–5 et commentaire, enregistrés dans My Truck)
     avisClient?: { rating: number; commentaire: string | null; createdAt: string } | null;
+    /** Secteur du magasin concerné (le demandeur pour une cession) */
+    secteur?: { id: string; nom: string } | null;
+    /** Secteur choisi dans le formulaire de création */
+    secteurId?: string | null;
+    /** Formulaire : le magasin a des secteurs actifs, le choix est obligatoire */
+    secteurRequis?: boolean;
     magasin: MagasinInfo;
     chauffeurs: PersonnelInfo[];
     // Champs spécifiques aux cessions inter-magasins

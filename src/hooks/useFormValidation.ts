@@ -272,6 +272,13 @@ export const useFormValidation = (
                         manager: ERROR_MESSAGES.required
                     };
                 }
+                // Secteur obligatoire en création si le magasin a des secteurs actifs
+                if (!formData.id && formData.secteurRequis && !formData.secteurId) {
+                    errors.magasin = {
+                        ...errors.magasin,
+                        secteur: ERROR_MESSAGES.required
+                    };
+                }
 
                 break;
         }

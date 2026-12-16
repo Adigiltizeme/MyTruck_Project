@@ -154,6 +154,7 @@ export class CessionService {
       dto.creneauLivraison = cessionData.creneau || '';
       dto.tarifHT = cessionData.tarifHT || 0;
       dto.prenomVendeur = cessionData.prenom_vendeur || ''; // ✅ Vendeur du magasin demandeur
+      if (cessionData.secteur_id) dto.secteurId = cessionData.secteur_id; // Secteur du magasin demandeur
 
       console.log('📦 DTO complet à envoyer au backend:', JSON.stringify(dto, null, 2));
 

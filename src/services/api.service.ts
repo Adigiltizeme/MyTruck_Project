@@ -787,6 +787,7 @@ export class ApiService {
         ...offreSpecialeToApi(commande),
         reserveTransport: commande.livraison?.reserve || false,
         prenomVendeur: commande.magasin?.manager || null,
+        ...(commande.secteurId ? { secteurId: commande.secteurId } : {}),
         remarques: commande.livraison?.remarques || '',
         ...(!isCession && { magasinId: commande.magasin?.id }),  // Livraisons normales uniquement
 

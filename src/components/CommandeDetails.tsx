@@ -24,6 +24,7 @@ import ProofPhotosSection from './ProofPhotosSection';
 import { isValidPhone, isValidAddress } from '../utils/contact-links';
 import PhoneLink from './PhoneLink';
 import AddressLink from './AddressLink';
+import CommandeSecteurField from './secteurs/CommandeSecteurField';
 
 interface CommandeDetailsProps {
     commande: CommandeMetier;
@@ -581,6 +582,7 @@ const CommandeDetails: React.FC<CommandeDetailsProps> = ({ commande, onUpdate, o
                                                 <span className="inline-block">{commande.prenomVendeur || commande.magasinDestination?.manager}</span>
                                             </p>
                                         )}
+                                        <CommandeSecteurField commande={commande} onUpdate={onUpdate} />
 
                                         {commande.cession?.motif && (
                                             <p className="break-words"><span className="text-gray-500 dark:text-gray-400 inline-block min-w-[100px]">Motif:</span> <span className="inline-block">{commande.cession.motif}</span></p>
@@ -621,6 +623,7 @@ const CommandeDetails: React.FC<CommandeDetailsProps> = ({ commande, onUpdate, o
                                                 <span className="inline-block">{commande.prenomVendeur || commande.magasin.manager}</span>
                                             </p>
                                         )}
+                                        <CommandeSecteurField commande={commande} onUpdate={onUpdate} />
                                     </>
                                 )}
                             </div>

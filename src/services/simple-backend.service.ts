@@ -243,6 +243,7 @@ export class SimpleBackendService {
 
                 // Avis du client après livraison (note interne My Truck)
                 avisClient: backendData.avisClient || null,
+                secteur: backendData.secteur || null,
 
                 createdAt: backendData.createdAt,
                 updatedAt: backendData.updatedAt

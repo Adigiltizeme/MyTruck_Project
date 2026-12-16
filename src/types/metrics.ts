@@ -152,6 +152,8 @@ export interface FilterOptions {
     dateRange: PeriodType;
     store?: string;
     driver?: string;
+    /** Secteur du magasin (id) : ne garder que ses commandes */
+    secteur?: string;
     selctedPeriod?: string;
     startDate?: string;
     endDate?: string;
