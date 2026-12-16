@@ -12,19 +12,6 @@ export class CloudinaryService {
     }
 
     /**
-     * Vérifie si une URL est une URL Airtable
-     * @param url URL à vérifier
-     * @returns true si c'est une URL Airtable
-     */
-    isAirtableUrl(url: string): boolean {
-        return typeof url === 'string' && (
-            url.includes('airtableusercontent.com') ||
-            url.includes('airtable.com') ||
-            url.includes('dl.airtable.com')
-        );
-    }
-
-    /**
      * Upload une image vers Cloudinary
      * @param file Fichier image à uploader
      * @returns Résultat de l'upload contenant l'URL et autres métadonnées

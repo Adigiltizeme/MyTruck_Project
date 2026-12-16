@@ -66,29 +66,7 @@ export const SecureImage: React.FC<SecureImageProps> = ({
                     setImgSrc('/placeholder-image.jpg');
                     setError(true);
                     setLoading(false);
-                } else if (cloudinaryService.isAirtableUrl(src)) {
-                    // URL Airtable, essayer de la migrer vers Cloudinary
-                    try {
-                        const result = await cloudinaryService.uploadFromUrl(src);
-
-                        // Mettre en cache la nouvelle URL
-                        await imageCache.cacheCloudinaryUrl(src, result.url);
-
-                        // Mettre en cache le blob pour utilisation hors ligne
-                        fetch(result.url)
-                            .then(response => response.blob())
-                            .then(blob => imageCache.cacheImageBlob(result.url, blob))
-                            .catch(err => console.error('Erreur lors du cache du blob:', err));
-
-                        setImgSrc(result.url);
-                    } catch (uploadError) {
-                        console.error('Erreur lors de la migration vers Cloudinary:', uploadError);
-
-                        // En cas d'échec, utiliser l'URL originale
-                        setImgSrc(src);
-                    }
                 } else {
-                    // URL non-Airtable, l'utiliser directement
                     setImgSrc(src);
                 }
 

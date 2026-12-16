@@ -293,7 +293,7 @@ export class OptimizedImageCache {
     }
 
     /**
-   * Récupère l'URL Cloudinary associée à une URL Airtable
+   * Récupère l'URL Cloudinary associée à une URL d'origine
    */
     static async getCloudinaryUrl(originalUrl: string): Promise<string | null> {
         try {
@@ -323,7 +323,7 @@ export class OptimizedImageCache {
     }
 
     /**
-     * Stocke une association entre une URL Airtable et une URL Cloudinary
+     * Stocke une association entre une URL d'origine et une URL Cloudinary
      */
     static async storeCloudinaryUrl(originalUrl: string, cloudinaryUrl: string): Promise<boolean> {
         try {
@@ -368,24 +368,6 @@ export class OptimizedImageCache {
                 error instanceof Error ? error.message : String(error)
             );
 
-            return false;
-        }
-    }
-
-    /**
-     * Vérifie si des URLs Airtable sont présentes dans le cache
-     */
-    static async hasAirtableUrls(): Promise<boolean> {
-        try {
-            // Vérifier si des entrées ont des URLs Cloudinary non définies
-            // ou commençant par le préfixe Airtable
-            const count = await this.db.images
-                .filter(img => !img.cloudinaryUrl || img.cloudinaryUrl.includes('airtable.com'))
-                .count();
-
-            return count > 0;
-        } catch (error) {
-            console.error('Erreur lors de la vérification des URLs Airtable:', error);
             return false;
         }
     }

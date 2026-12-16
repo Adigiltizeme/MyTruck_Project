@@ -7,7 +7,6 @@ export class BackendApiService {
         console.log('🔧 Initialisation Backend API Service');
     }
 
-    // ✅ GARDER LA MÊME INTERFACE que AirtableService
     async getCommandes(filters: any = {}): Promise<CommandeMetier[]> {
         return apiService.getCommandes(filters).then(response => {
             if (Array.isArray(response)) {

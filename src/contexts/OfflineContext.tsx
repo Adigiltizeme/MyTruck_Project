@@ -17,7 +17,6 @@ interface OfflineContextType {
     // Nouvelles méthodes pour la migration
     currentDataSource: DataSource;
     switchToBackendApi: () => Promise<boolean>;
-    switchToAirtable: () => void;
     getDataSourceStatus: () => { source: DataSource; apiAvailable: boolean; hasLocal: boolean };
 }
 
@@ -44,7 +43,7 @@ export const OfflineProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Initialiser l'adaptateur de données
     const [dataService] = useState(() => {
-        return new DataServiceAdapter(); // ✅ Plus de token Airtable nécessaire
+        return new DataServiceAdapter();
     });
 
     // L'application est online si le réseau est disponible ET le mode offline n'est pas forcé
@@ -223,15 +222,6 @@ export const OfflineProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
     }, [dataService, synchronize]);
 
-    const switchToAirtable = useCallback(() => {
-        console.log('🔄 Basculement vers Airtable...');
-
-        dataService.switchToAirtable();
-        setCurrentDataSource(DataSource.AIRTABLE);
-
-        console.log('✅ Basculé vers Airtable');
-    }, [dataService]);
-
     const getDataSourceStatus = useCallback(() => {
         return dataService.getStatus();
     }, [dataService]);
@@ -252,7 +242,6 @@ export const OfflineProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 // Nouvelles propriétés
                 currentDataSource,
                 switchToBackendApi,
-                switchToAirtable,
                 getDataSourceStatus,
             }}
         >

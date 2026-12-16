@@ -27,7 +27,6 @@ import Cessions from './pages/Deliveries/Cessions';
 import DocumentsPage from './pages/documents/documents';
 import { DbRepair } from './utils/db-repair';
 import { useAuth } from './contexts/AuthContext';
-import { MigrationControl } from './components/MigrationControl';
 import TestAuth from './components/TestAuth';
 import { OfflineProvider, useOffline } from './contexts/OfflineContext';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -100,24 +99,16 @@ const App = () => {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        // ✅ NOUVEAU: Éviter init Airtable si Backend API
+        // Session issue de l'API My Truck : rien à charger depuis la base locale
         const userSource = localStorage.getItem('userSource');
         const preferredSource = localStorage.getItem('preferredDataSource');
 
         if (userSource === 'backend' || preferredSource === 'backend_api') {
-          console.log('🚫 initAuth: Backend API actif, initialisation Airtable ignorée');
           return;
         }
 
         // Charger les utilisateurs depuis la BD locale
         await AuthService.loadUsersFromDB();
-
-        // Si en ligne, synchroniser avec Airtable
-        if (isOnline) {
-          await AuthService.syncUsers().catch(err => {
-            console.warn('Erreur lors de la synchronisation des utilisateurs:', err);
-          });
-        }
       } catch (error) {
         console.error('Erreur lors de l\'initialisation de l\'authentification:', error);
       }
@@ -212,22 +203,6 @@ const App = () => {
         // Nettoyer le cache d'images périodiquement
         await OptimizedImageCache.cleanupCache();
 
-        // Lancer la migration automatique des images si en ligne
-        if (isOnline) {
-          // Exécuter en différé pour ne pas ralentir le chargement initial
-          setTimeout(() => {
-            if (typeof dataService.migrateAllCommandeImages === 'function') {
-              dataService.migrateAllCommandeImages()
-                .catch(err => {
-                  if (!handleStorageError(err)) {
-                    console.error('Erreur lors de la migration des images:', err);
-                  }
-                });
-            } else {
-              console.warn('La méthode migrateAllCommandeImages est absente du dataService.');
-            }
-          }, 5000);
-        }
       } catch (error) {
         if (!handleStorageError(error)) {
           console.error('Erreur lors de l\'initialisation du système d\'images:', error);
@@ -251,8 +226,6 @@ const App = () => {
   return (
     <OfflineProvider>
       <div className="min-h-screen bg-gray-50">
-        {/* <MigrationControl /> */}
-
         {/* Annonces de mise à jour */}
         <UpdateAnnouncement />
 

@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 import { DbMonitor } from '../utils/db-repair';
 
 interface CachedImage {
-    originalUrl: string;  // URL originale (Airtable)
+    originalUrl: string;  // URL d'origine de l'image
     cloudinaryUrl: string; // URL Cloudinary permanente
     blob?: Blob;          // Données de l'image pour usage hors ligne
     lastUpdated: number;  // Timestamp de dernière mise à jour
@@ -29,7 +29,7 @@ export class ImageCacheService {
     }
 
     /**
-     * Récupère l'URL Cloudinary pour une URL Airtable
+     * Récupère l'URL Cloudinary pour une URL d'origine
      * Si l'URL n'est pas en cache, renvoie l'URL originale
      */
     async getCloudinaryUrl(originalUrl: string): Promise<string> {
@@ -53,7 +53,7 @@ export class ImageCacheService {
     }
 
     /**
-     * Enregistre une association URL Airtable -> URL Cloudinary dans le cache
+     * Enregistre une association URL d'origine -> URL Cloudinary dans le cache
      */
     async cacheCloudinaryUrl(originalUrl: string, cloudinaryUrl: string): Promise<void> {
         try {
@@ -251,14 +251,14 @@ export class ImageCacheService {
             }
         }
 
-        // Vérifier si des images Airtable existent encore
+        // Vérifier s'il reste des images hors Cloudinary
         try {
             // Compter les entrées qui ne sont pas des URLs Cloudinary
-            const airtableUrlCount = await this.db.imageCache
+            const horsCloudinary = await this.db.imageCache
                 .filter(entry => !entry.cloudinaryUrl.includes('cloudinary'))
                 .count();
 
-            return airtableUrlCount > 0;
+            return horsCloudinary > 0;
         } catch (error) {
             console.error('Erreur lors de la vérification des images à migrer:', error);
             return false;

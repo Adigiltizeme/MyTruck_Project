@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>My Truck - Pas de connexion</title>
+  <style>
+    body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+           font-family: "Segoe UI", system-ui, sans-serif; background: #f9fafb; color: #111827; }
+    main { max-width: 420px; text-align: center; padding: 32px; background: #fff; border-radius: 12px;
+           box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    p { color: #4b5563; line-height: 1.5; margin: 0 0 24px; }
+    button { background: #E11D48; color: #fff; border: 0; border-radius: 8px; padding: 10px 24px;
+             font-size: 15px; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #FEE2E2; outline-offset: 2px; }
+    small { display: block; margin-top: 16px; color: #6b7280; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Pas de connexion à My Truck</h1>
+    <p>Vérifiez votre connexion Internet, puis réessayez. Nouvelle tentative automatique toutes les 15 secondes.</p>
+    <button id="reessayer" type="button" autofocus>Réessayer</button>
+    <small id="etat" role="status"></small>
+  </main>
+  <script>
+    const site = new URLSearchParams(location.search).get('site');
+    const reessayer = () => {
+      if (!site || !/^https:\/\/[^/?#]+\/$/.test(site)) return;
+      document.getElementById('etat').textContent = 'Connexion en cours…';
+      location.href = site;
+    };
+    document.getElementById('reessayer').addEventListener('click', reessayer);
+    window.addEventListener('online', reessayer);
+    setInterval(() => { if (navigator.onLine) reessayer(); }, 15000);
+  </script>
+</body>
+</html>

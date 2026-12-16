@@ -42,3 +42,9 @@ dist-ssr
 # Archives
 *.tar.gz
 *.zip
+
+# Application de bureau (Electron)
+desktop/node_modules
+desktop/out
+desktop/.vite
+desktop/nul

@@ -38,20 +38,17 @@ export type CessionStatus =
     | 'ANNULEE';
 
 /**
- * Interface représentant une cession inter-magasins, alignée avec la table Airtable
+ * Interface représentant une cession inter-magasins
  */
 export interface Cession {
     id: string;
-    // NUMERO DE CESSION dans Airtable (fld9wudJxXAtLmSzp)
     numeroCession: string;
     reference: string; // Référence de la cession (ex: "CESSION-2023-001")
     date_demande: string;
     date_livraison_souhaitee: string;
     date_livraison_effective?: string;
-    // MAGASIN DE CESSION dans Airtable (fldO9lE6vaQL9sh96)
     magasin_origine: MagasinInfo;
     magasin_destination: MagasinInfo;
-    // ADRESSE DE LIVRAISON dans Airtable (fldBBoXnQKzHaeRYc)
     adresse_livraison: string;
     articles: ArticlesType;
     statut: CessionStatus;

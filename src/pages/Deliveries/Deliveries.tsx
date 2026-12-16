@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-// import { AirtableService } from '../../services/airtable.service'; // ✅ SUPPRIMÉ - Migration vers backend My Truck
 import { CommandeMetier } from '../../types/business.types';
 import Pagination from '../../components/Pagination';
 import CommandeDetails from '../../components/CommandeDetails';
 import SecteurBadge from '../../components/secteurs/SecteurBadge';
 import { secteurVuPar } from '../../services/secteurs.service';
 import { useAuth } from '../../contexts/AuthContext';
-// import { useAirtable } from '../../hooks/useAirtable';
 import { RoleSelector } from '../../components/RoleSelector';
 import { getStatutCommandeStyle, getStatutLivraisonStyle } from '../../styles/getStatus';
 import { useSearch } from '../../hooks/useSearch';
@@ -743,7 +741,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
             await fetchData(); // Recharge les données
         } catch (error) {
             if (error instanceof Error && error.message.includes('Token')) {
-                console.error('Erreur d\'authentification Airtable. Vérifiez votre token.');
+                console.error('Session expirée : reconnectez-vous.');
                 // Afficher un message à l'utilisateur
             } else {
                 console.error('Erreur lors de la création:', error);

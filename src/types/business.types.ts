@@ -135,7 +135,7 @@ export interface ArticlesType {
 
 export interface LivraisonInfo {
     creneau: string;
-    vehicule: string;  // Utiliser le type strict d'Airtable
+    vehicule: string;
     equipiers: number;
     commentaireEnlevement?: string;
     commentaireLivraison?: string;

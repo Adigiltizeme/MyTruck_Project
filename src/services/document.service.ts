@@ -34,7 +34,6 @@ export class DocumentService {
       // Pour l'instant, on récupère directement depuis Cloudinary
       console.log(`Récupération du document depuis Cloudinary pour la commande ${commande.id}`);
       
-      // Si non trouvé dans Airtable, essayer de récupérer depuis Cloudinary
       // Construire l'URL Cloudinary à partir de l'ID du document
       const cloudinaryUrl = this.buildCloudinaryUrl(documentId, type);
       

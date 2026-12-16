@@ -1,4 +1,4 @@
-// Adaptateur pour migrer progressivement de Airtable vers le nouveau backend
+// Adaptateur d'accès aux données : API My Truck, avec repli sur le service hors ligne (base locale)
 import { CommandeMetier, PersonnelInfo, MagasinInfo } from '../types/business.types';
 import { StatutCommande, StatutLivraison } from '../types/commande.types';
 // import { DataService } from './data.service';
@@ -20,7 +20,7 @@ declare global {
 }
 
 export enum DataSource {
-    AIRTABLE = 'airtable',
+    LOCAL = 'local', // Service hors ligne : base locale IndexedDB + synchronisation
     BACKEND_API = 'backend_api',
     AUTO = 'auto' // Détermine automatiquement la meilleure source
 }
@@ -71,11 +71,10 @@ export class DataServiceAdapter {
             }
 
         } catch (error) {
-            console.warn('⚠️ Backend API indisponible, fallback vers Airtable:', error);
+            console.warn('⚠️ Backend API indisponible, repli sur les données locales:', error);
 
-            // ✅ SEULEMENT en cas d'échec Backend, passer à Airtable
             this.isApiAvailable = false;
-            this.dataSource = DataSource.AIRTABLE;
+            this.dataSource = DataSource.LOCAL;
 
             // Afficher un warning visible
             this.showBackendUnavailableWarning();
@@ -83,7 +82,7 @@ export class DataServiceAdapter {
     }
 
     private showBackendUnavailableWarning(): void {
-        console.warn('🔴 WARNING: Backend API indisponible - Utilisation Airtable (limité)');
+        console.warn('🔴 Backend API indisponible - données locales (fonctionnalités limitées)');
 
         // Notification utilisateur
         if (typeof window !== 'undefined') {
@@ -110,12 +109,6 @@ export class DataServiceAdapter {
         return false;
     }
 
-    switchToAirtable(): void {
-        this.dataSource = DataSource.AIRTABLE;
-        localStorage.setItem('preferredDataSource', 'airtable');
-        console.log('✅ Basculé vers Airtable');
-    }
-
     getCurrentDataSource(): DataSource {
         return this.dataSource;
     }
@@ -137,15 +130,15 @@ export class DataServiceAdapter {
                 return commandes.map(commande => this.transformBackendCommandeData(commande));
 
             } else {
-                console.log('📊 FALLBACK: Récupération via Airtable');
+                console.log('📊 REPLI: récupération via le service hors ligne');
                 return await this.dataService.getCommandes();
             }
 
         } catch (error) {
             console.error('❌ Erreur getCommandes:', error);
 
-            // ✅ En cas d'erreur, utiliser données locales SANS basculer vers Airtable
-            console.log('💾 RÉCUPÉRATION: Données locales (pas de basculement Airtable)');
+            // ✅ En cas d'erreur, utiliser les données locales
+            console.log('💾 RÉCUPÉRATION: données locales');
             const localCommandes = await SafeDbService.getAll<CommandeMetier>('commandes');
             console.log(`📱 ${localCommandes.length} commandes locales récupérées`);
             return localCommandes;
@@ -685,30 +678,11 @@ export class DataServiceAdapter {
             } catch (error) {
                 console.error('❌ Erreur récupération magasins Backend:', error);
 
-                // ✅ FALLBACK avec les VRAIS IDs créés
-                return [
-                    {
-                        id: '76997d1d-2cc9-4144-96b9-4f3b181af0fc',
-                        name: 'Truffaut Boulogne',
-                        enseigne: 'Truffaut',
-                        address: '33 Av. Edouard Vaillant, 92100 Boulogne',
-                        phone: '01 23 45 67 89',
-                        email: 'boulogne@truffaut.com',
-                        status: 'actif'
-                    },
-                    {
-                        id: '03705e9e-9af9-41ca-8e28-5046455b4b6f',
-                        name: 'Truffaut Ivry',
-                        enseigne: 'Truffaut',
-                        address: '36 Rue Ernest Renan, 94200 Ivry',
-                        phone: '01 98 76 54 32',
-                        email: 'ivry@truffaut.com',
-                        status: 'actif'
-                    }
-                ];
+                // Repli : derniers magasins connus (base locale), jamais de liste inventée
+                return await SafeDbService.getAll<MagasinInfo>('magasins');
             }
         } else {
-            console.log('📊 EXCLUSIF: Magasins via Airtable');
+            console.log('📊 REPLI: magasins via le service hors ligne');
             return await this.dataService.getMagasins();
         }
     }
@@ -905,8 +879,7 @@ export class DataServiceAdapter {
                 throw error;
             }
         } else {
-            // Utiliser le système d'authentification existant
-            throw new Error('Authentification via Airtable non implémentée dans cet adaptateur');
+            throw new Error('Connexion impossible hors ligne : l\'API My Truck est injoignable');
         }
     }
 
@@ -1038,7 +1011,7 @@ export class DataServiceAdapter {
 
     setForcedOfflineMode(forced: boolean): void {
         if (forced) {
-            this.dataSource = DataSource.AIRTABLE;
+            this.dataSource = DataSource.LOCAL;
         }
         this.dataService.setForcedOfflineMode(forced);
     }
@@ -1049,27 +1022,6 @@ export class DataServiceAdapter {
             ...status,
             source: status.source as DataSource
         };
-    }
-
-    async migrateAllCommandeImages(): Promise<void> {
-        if (this.dataSource === DataSource.BACKEND_API) {
-            console.log('[DataServiceAdapter] Migration d\'images non nécessaire avec le backend API');
-            return;
-        } else {
-            // Déléguer à l'ancien système
-            // Cast to any to access legacy Airtable method
-            return await this.dataService.migrateAllCommandeImages();
-        }
-    }
-
-    async migrateCommandeImages(commande: CommandeMetier): Promise<CommandeMetier> {
-        if (this.dataSource === DataSource.BACKEND_API) {
-            // Avec le backend API, les images sont gérées directement
-            return commande;
-        } else {
-            // Déléguer à l'ancien système
-            return await this.dataService.migrateCommandeImages(commande);
-        }
     }
 
     // =====================================

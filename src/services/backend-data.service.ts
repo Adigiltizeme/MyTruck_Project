@@ -1,6 +1,6 @@
 import { CommandeMetier, PersonnelInfo, MagasinInfo } from '../types/business.types';
 import { StatutCommande, StatutLivraison } from '../types/commande.types';
-import { apiService } from './api.service'; // ✅ Backend API au lieu d'Airtable
+import { apiService } from './api.service';
 import { CloudinaryService } from './cloudinary.service';
 import { MapboxService } from './mapbox.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -134,7 +134,7 @@ export class BackendDataService {
     public async getCommande(id: string): Promise<CommandeMetier | null> {
         try {
             if (this.shouldMakeApiCall()) {
-                // En ligne: récupérer depuis Airtable
+                // En ligne : récupérer depuis l'API My Truck
                 const response = await apiService.getCommandes({ take: 1000 }); // Augmente la limite à 1000
                 const commandesRaw = response.data || response;
                 const commandesArray: CommandeMetier[] = Array.isArray(commandesRaw) ? commandesRaw : (Array.isArray((commandesRaw as any)?.data) ? (commandesRaw as any).data : []);
@@ -200,7 +200,7 @@ export class BackendDataService {
             console.log(`Tarif lors de la création: ${commande.financier.tarifHT}€`);
 
             if (this.shouldMakeApiCall()) {
-                // En ligne: créer via Airtable
+                // En ligne : créer via l'API My Truck
                 const result = await apiService.createCommande(commande);
                 // Mettre à jour la base locale via SafeDbService
                 try {
@@ -282,7 +282,7 @@ export class BackendDataService {
     public async updateCommande(commande: Partial<CommandeMetier>): Promise<CommandeMetier> {
         try {
             if (this.shouldMakeApiCall()) {
-                // En ligne: mettre à jour via Airtable
+                // En ligne : mettre à jour via l'API My Truck
                 const result = await apiService.updateCommande(commande.id!, commande);
                 // Mettre à jour la base locale
                 try {
@@ -460,7 +460,7 @@ export class BackendDataService {
     public async updateTarif(commandeId: string, tarif: number): Promise<CommandeMetier> {
         try {
             if (this.shouldMakeApiCall()) {
-                // En ligne: mettre à jour via Airtable
+                // En ligne : mettre à jour via l'API My Truck
                 const result = await apiService.updateTarif(commandeId, tarif);
 
                 // Mettre à jour la base locale
@@ -695,132 +695,8 @@ export class BackendDataService {
         }
     }
 
-    // ✅ MIGRATION IMAGES - Adapter pour Backend + Airtable sync
-    async migrateCommandeImages(commande: CommandeMetier): Promise<CommandeMetier> {
-        if (!this.isOnline) return commande;
-
-        try {
-            const cloudinaryService = new CloudinaryService();
-            let hasUpdates = false;
-
-            if (commande.articles?.photos && commande.articles.photos.length > 0) {
-                const updatedPhotos = await Promise.all(
-                    commande.articles.photos.map(async (photo) => {
-                        const photoUrl = typeof photo === 'string' ? photo : photo.url;
-
-                        if (cloudinaryService.isAirtableUrl(photoUrl)) {
-                            try {
-                                const result = await cloudinaryService.uploadFromUrl(photoUrl);
-                                hasUpdates = true;
-                                return { url: result.url };
-                            } catch (error) {
-                                console.error(`Erreur de migration: ${photoUrl}`, error);
-                                return photo;
-                            }
-                        }
-                        return photo;
-                    })
-                );
-                commande.articles.photos = updatedPhotos;
-            }
-
-            // ✅ Mise à jour Backend + sync vers Airtable
-            if (hasUpdates && this.isOnline) {
-                const updatedCommande = await this.updateCommande({
-                    id: commande.id,
-                    articles: {
-                        nombre: commande.articles?.nombre || 0,
-                        photos: commande.articles?.photos
-                    }
-                });
-
-                return updatedCommande;
-            }
-            return commande;
-        } catch (error) {
-            console.error('Erreur lors de la migration des images:', error);
-            return commande;
-        }
-    }
-
-    async migrateAllCommandeImages(): Promise<void> {
-        if (!this.isOnline) return;
-
-        try {
-            const commandes = await this.getCommandes();
-            const cloudinaryService = new CloudinaryService();
-
-            const commandesWithAirtableImages = commandes.filter(commande =>
-                commande.articles?.photos?.some(photo => {
-                    const photoUrl = typeof photo === 'string' ? photo : photo.url;
-                    return cloudinaryService.isAirtableUrl(photoUrl);
-                })
-            );
-
-            if (commandesWithAirtableImages.length > 0) {
-                console.log(`Migration de ${commandesWithAirtableImages.length} commandes avec images Airtable`);
-
-                const batchSize = 5;
-                for (let i = 0; i < commandesWithAirtableImages.length; i += batchSize) {
-                    const batch = commandesWithAirtableImages.slice(i, i + batchSize);
-                    await Promise.all(batch.map(commande => this.migrateCommandeImages(commande)));
-
-                    if (i + batchSize < commandesWithAirtableImages.length) {
-                        await new Promise(resolve => setTimeout(resolve, 2000));
-                    }
-                }
-            }
-        } catch (error) {
-            console.error('Erreur lors de la migration automatique des images:', error);
-        }
-    }
-
-    public async syncImagesToAirtable(commandeId: string): Promise<void> {
-        try {
-            if (!this.shouldMakeApiCall()) return;
-
-            const commande = await this.getCommande(commandeId);
-            if (!commande?.articles?.photos) return;
-
-            // TODO: Utiliser votre système de sync existant
-            if (commande.articles.photos.length === 0) {
-                console.log(`Aucune image à synchroniser pour la commande ${commandeId}`);
-                return;
-            }
-            // Logique de synchronisation vers Airtable
-            console.log(`🔄 Déclenchement sync images vers Airtable pour commande ${commandeId}`);
-
-            // Appel à votre service de synchronisation
-            // await yourSyncService.syncCommandeImages(commandeId, commande.articles.photos);
-
-        } catch (error) {
-            console.error('Erreur sync images vers Airtable:', error);
-        }
-    }
-
-    public async syncImagesFromAirtable(commandeId: string): Promise<CommandeMetier | null> {
-        try {
-            if (!this.shouldMakeApiCall()) return null;
-
-            return null; // TODO: Retourner la commande mise à jour
-        } catch (error) {
-            console.error('Erreur sync images depuis Airtable:', error);
-            return null;
-        }
-    }
-
     private markGlobalMigrationComplete(): void {
         console.log('Migration marquée comme terminée');
-    }
-
-    // ✅ MÉTHODES DE TEST ET DIAGNOSTIC
-    private async testAirtableConnection(): Promise<boolean> {
-        try {
-            await apiService.get('/health');
-            return true;
-        } catch (error) {
-            return false;
-        }
     }
 
     private extractPostalCode(address: string): string | null {
