@@ -58,6 +58,10 @@ export default defineConfig({
       }
     })
   ],
+  // Production : les journaux de mise au point sont retirés (avertissements et erreurs conservés)
+  esbuild: {
+    pure: ['console.log', 'console.info', 'console.debug'],
+  },
   define: {
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
     global: 'globalThis',

@@ -1,17 +1,52 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { FilterOptions, MetricData } from '../types/metrics';
 import { useOffline } from '../contexts/OfflineContext';
 import { simpleBackendService } from '../services/simple-backend.service';
-import { MagasinInfo } from '../types/business.types';
+import { CommandeMetier, MagasinInfo, PersonnelInfo } from '../types/business.types';
+import { useCommandesTempsReel, chargerLotCommandes } from './useCommandesTempsReel';
+import { useAuth } from '../contexts/AuthContext';
+import { isChauffeurRole } from '../utils/role-helpers';
 
+interface SourceMetriques {
+    commandes: CommandeMetier[];
+    magasins: MagasinInfo[];
+    chauffeurs: PersonnelInfo[];
+    /** Données locales utilisées faute d'API */
+    locale: boolean;
+}
 
+const DONNEES_VIDES: MetricData = {
+    totalLivraisons: 0,
+    totalCommandes: 0,
+    enCours: 0,
+    enAttente: 0,
+    performance: 0,
+    chiffreAffaires: 0,
+    chauffeursActifs: 0,
+    historique: [{ date: 'Aucune donnée', totalLivraisons: 0, enCours: 0, enAttente: 0, performance: 0, chiffreAffaires: 0 }],
+    statutsDistribution: { enAttente: 0, enCours: 0, termine: 0, echec: 0 },
+    commandes: [],
+    magasins: [],
+    chauffeurs: []
+};
+
+/**
+ * Chiffres du tableau de bord.
+ * Les données (commandes, magasins, chauffeurs) sont chargées une seule fois ; un changement
+ * de filtre ne fait que recalculer localement, et un événement temps réel ne recharge que
+ * les commandes concernées.
+ */
 export const useMetricsData = (filters: FilterOptions) => {
     const [data, setData] = useState<MetricData | null>(null);
+    const [source, setSource] = useState<SourceMetriques | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    
+
     const { dataService } = useOffline();
-    
+    const { user } = useAuth();
+    // Les chauffeurs n'ont pas accès aux magasins (403)
+    const sansMagasins = isChauffeurRole(user?.role);
+
     // Mémoriser les filtres pour éviter les boucles infinies
     const memoizedFilters = useMemo(() => filters, [
         filters.dateRange,
@@ -23,94 +58,70 @@ export const useMetricsData = (filters: FilterOptions) => {
         filters.customDateRange?.start,
         filters.customDateRange?.end,
         filters.customDateRange?.mode,
-        filters.customDateRange?.singleDate,
-        (filters as any)._refreshTrigger // ✅ AJOUT : Trigger pour refresh temps réel
+        filters.customDateRange?.singleDate
     ]);
 
-    useEffect(() => {
-        const fetchMetrics = async () => {
-            setLoading(true);
+    const chargerSource = async (): Promise<void> => {
+        try {
+            const [commandes, magasins, chauffeurs] = await Promise.all([
+                simpleBackendService.getCommandes(),
+                sansMagasins ? Promise.resolve([] as MagasinInfo[]) : simpleBackendService.getMagasins(),
+                simpleBackendService.getChauffeurs()
+            ]);
+            setSource({ commandes, magasins, chauffeurs, locale: false });
             setError(null);
-
+        } catch (err) {
+            console.error('❌ Erreur métriques:', err);
             try {
-                console.log('🔄 useMetricsData: Tentative récupération données...');
-
-                // ✅ UTILISER simpleBackendService comme dans Deliveries.tsx
-                // Pour les chauffeurs, ne pas récupérer les magasins (erreur 403)
-                const promises = [
-                    simpleBackendService.getCommandes(),
-                    filters.driver ? Promise.resolve([]) : simpleBackendService.getMagasins(), // Pas de magasins pour les chauffeurs
-                    simpleBackendService.getChauffeurs()
-                ];
-
-                const [toutesCommandes, magasins, chauffeurs] = await Promise.all(promises);
-                // Filtre secteur appliqué à la source : tous les chiffres en tiennent compte
-                const commandes = filters.secteur
-                    ? toutesCommandes.filter((c: { secteur?: { id?: string } | null }) => c.secteur?.id === filters.secteur)
-                    : toutesCommandes;
-
-                console.log(`📊 Données récupérées: ${commandes.length} commandes, ${magasins.length} magasins, ${chauffeurs.length} chauffeurs`);
-                console.log(`📊 Source de données unifiée: simpleBackendService.getCommandes() (même que Deliveries.tsx)`);
-
-                // Calculer les métriques à partir des commandes
-                const metricsData = await calculateMetricsFromCommandes(commandes, filters, magasins, chauffeurs);
-                setData(metricsData);
-                console.log('✅ Métriques calculées avec succès');
-                
-            } catch (err) {
-                console.error('❌ Erreur métriques:', err);
-
-                // ✅ FALLBACK : Essayer avec données locales si l'API échoue
-                try {
-                    console.log('🔄 Tentative avec données offline...');
-                    const localCommandes = await dataService?.getCommandes() || [];
-                    const localMagasins = await dataService?.getMagasins() || [];
-
-                    if (localCommandes.length > 0) {
-                        console.log(`📊 Utilisation données locales: ${localCommandes.length} commandes`);
-                        const metricsData = await calculateMetricsFromCommandes(localCommandes, filters, localMagasins);
-                        setData(metricsData);
-                        setError('Données locales utilisées (API temporairement indisponible)');
-                        return;
-                    }
-                } catch (fallbackError) {
-                    console.error('❌ Fallback local échoué:', fallbackError);
+                const commandes = await dataService?.getCommandes() || [];
+                const magasins = await dataService?.getMagasins() || [];
+                if (commandes.length > 0) {
+                    setSource({ commandes, magasins, chauffeurs: [], locale: true });
+                    setError('Données locales utilisées (API temporairement indisponible)');
+                    return;
                 }
-
-                // ✅ DERNIER RECOURS : Données vides mais interface fonctionnelle
-                console.log('🔄 Utilisation données vides par sécurité');
-                setData({
-                    totalLivraisons: 0,
-                    totalCommandes: 0,
-                    enCours: 0,
-                    enAttente: 0,
-                    performance: 0,
-                    chiffreAffaires: 0,
-                    chauffeursActifs: 0,
-                    historique: [{ date: 'Aucune donnée', totalLivraisons: 0, enCours: 0, enAttente: 0, performance: 0, chiffreAffaires: 0 }],
-                    statutsDistribution: { enAttente: 0, enCours: 0, termine: 0, echec: 0 },
-                    commandes: [],
-                    magasins: [{
-                        id: 'maintenance',
-                        name: 'Service en maintenance',
-                        address: 'Reconnexion en cours...',
-                        phone: '',
-                        email: '',
-                        status: 'maintenance',
-                        photo: '',
-                        manager: '',
-                        enseigne: 'Truffaut'
-                    }],
-                    chauffeurs: []
-                });
-                setError('Service temporairement indisponible - Interface de secours activée');
-            } finally {
-                setLoading(false);
+            } catch (fallbackError) {
+                console.error('❌ Fallback local échoué:', fallbackError);
             }
-        };
+            setSource(null);
+            setData(DONNEES_VIDES);
+            setError('Service temporairement indisponible');
+            setLoading(false);
+        }
+    };
+    const chargerSourceRef = useRef(chargerSource);
+    chargerSourceRef.current = chargerSource;
 
-        fetchMetrics();
-    }, [memoizedFilters, dataService]);
+    // Chargement initial, et à nouveau si le périmètre change (rôle chauffeur ou non)
+    useEffect(() => {
+        setLoading(true);
+        chargerSourceRef.current();
+    }, [sansMagasins, dataService]);
+
+    // Temps réel : seules les commandes concernées sont rechargées
+    useCommandesTempsReel(async (lot) => {
+        if (lot.complet) { chargerSourceRef.current(); return; }
+        const appliquer = await chargerLotCommandes(lot);
+        setSource(prev => prev && !prev.locale ? { ...prev, commandes: appliquer(prev.commandes) } : prev);
+    });
+
+    // Recalcul local à chaque changement de filtre ou de données
+    useEffect(() => {
+        if (!source) return;
+        let annule = false;
+        // Filtre secteur appliqué à la source : tous les chiffres en tiennent compte
+        const commandes = memoizedFilters.secteur
+            ? source.commandes.filter(c => (c as { secteur?: { id?: string } | null }).secteur?.id === memoizedFilters.secteur)
+            : source.commandes;
+        calculateMetricsFromCommandes(commandes, memoizedFilters, source.magasins, source.chauffeurs)
+            .then(metrics => { if (!annule) setData(metrics); })
+            .catch(err => {
+                console.error('❌ Erreur calcul métriques:', err);
+                if (!annule) setData(DONNEES_VIDES);
+            })
+            .finally(() => { if (!annule) setLoading(false); });
+        return () => { annule = true; };
+    }, [source, memoizedFilters]);
 
     return { data, loading, error };
 };

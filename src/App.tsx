@@ -1,55 +1,64 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
-import Dashboard from './pages/Dashboard';
-import Deliveries from './pages/Deliveries/Deliveries';
-import Drivers from './pages/Drivers';
-import Profile from './pages/Profile/Profile';
 import Login from './pages/Login';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/Home';
-import CommandeDetailPage from './pages/Deliveries/CommandeDetailPage';
 import DevModeToggle from './components/DevModeToggle';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, Suspense } from 'react';
+import { lazyPage } from './utils/lazy-page';
 import { OptimizedImageCache } from './services/optimized-image-cache.service';
 import Dexie from 'dexie';
 import { ToastContainer } from 'react-toastify';
-import Signup from './pages/Signup';
-import SignupSuccess from './pages/SignupSuccess';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
 import { AuthService } from './services/authService';
 import { handleStorageError } from './utils/error-handler';
 import { useNotifications } from './contexts/NotificationContext';
 import { setNotificationContext } from './services/notificationService';
 import 'react-toastify/dist/ReactToastify.css';
-import Settings from './pages/settings/settings';
-import Cessions from './pages/Deliveries/Cessions';
-import DocumentsPage from './pages/documents/documents';
 import { DbRepair } from './utils/db-repair';
 import { useAuth } from './contexts/AuthContext';
 import TestAuth from './components/TestAuth';
 import { OfflineProvider, useOffline } from './contexts/OfflineContext';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { SlotsManagement } from './components/admin/SlotsManagement';
-import ChauffeurManagement from './pages/admin/ChauffeurManagement';
-import MagasinManagement from './pages/admin/MagasinManagement';
-import AdminManagement from './pages/admin/AdminManagement';
-import ContactsManagement from './pages/admin/ContactsManagement';
-import AnnouncementManagement from './pages/admin/AnnouncementManagement';
-import OffresSpecialesManagement from './pages/admin/OffresSpecialesManagement';
-import AvisManagement from './pages/admin/AvisManagement';
-import OrganisationsManagement from './pages/admin/OrganisationsManagement';
-import ClientManagement from './pages/magasin/ClientManagement';
-import CreneauxDisponibles from './pages/magasin/CreneauxDisponibles';
-import MagasinContactMessages from './components/MagasinContactMessages';
-import RealTimeMessaging from './components/RealTimeMessaging';
-import { LiveTracking } from './pages/admin/LiveTracking';
-import AvisClient from './pages/AvisClient';
-import PublicTrackingPage from './pages/PublicTrackingPage';
-import LegalPage from './pages/legal/LegalPage';
 import { UpdateAnnouncement } from './components/UpdateAnnouncement';
 import { CguAcceptanceGate } from './components/CguAcceptanceGate';
 import { useCommandesRealtime } from './hooks/useCommandesRealtime';
+
+// Pages chargées à la demande : seul le code de la page ouverte est téléchargé
+const ChargementPage = () => (
+  <div className="flex items-center justify-center min-h-[50vh]" role="status" aria-label="Chargement">
+    <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-red-600" />
+  </div>
+);
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'));
+const Deliveries = lazyPage(() => import('./pages/Deliveries/Deliveries'));
+const Drivers = lazyPage(() => import('./pages/Drivers'));
+const Profile = lazyPage(() => import('./pages/Profile/Profile'));
+const CommandeDetailPage = lazyPage(() => import('./pages/Deliveries/CommandeDetailPage'));
+const Signup = lazyPage(() => import('./pages/Signup'));
+const SignupSuccess = lazyPage(() => import('./pages/SignupSuccess'));
+const ForgotPassword = lazyPage(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazyPage(() => import('./pages/ResetPassword'));
+const Settings = lazyPage(() => import('./pages/settings/settings'));
+const Cessions = lazyPage(() => import('./pages/Deliveries/Cessions'));
+const DocumentsPage = lazyPage(() => import('./pages/documents/documents'));
+const SlotsManagement = lazyPage(() => import('./components/admin/SlotsManagement').then(m => ({ default: m.SlotsManagement })));
+const ChauffeurManagement = lazyPage(() => import('./pages/admin/ChauffeurManagement'));
+const MagasinManagement = lazyPage(() => import('./pages/admin/MagasinManagement'));
+const AdminManagement = lazyPage(() => import('./pages/admin/AdminManagement'));
+const ContactsManagement = lazyPage(() => import('./pages/admin/ContactsManagement'));
+const AnnouncementManagement = lazyPage(() => import('./pages/admin/AnnouncementManagement'));
+const OffresSpecialesManagement = lazyPage(() => import('./pages/admin/OffresSpecialesManagement'));
+const AvisManagement = lazyPage(() => import('./pages/admin/AvisManagement'));
+const OrganisationsManagement = lazyPage(() => import('./pages/admin/OrganisationsManagement'));
+const ClientManagement = lazyPage(() => import('./pages/magasin/ClientManagement'));
+const CreneauxDisponibles = lazyPage(() => import('./pages/magasin/CreneauxDisponibles'));
+const MagasinContactMessages = lazyPage(() => import('./components/MagasinContactMessages'));
+const RealTimeMessaging = lazyPage(() => import('./components/RealTimeMessaging'));
+const LiveTracking = lazyPage(() => import('./pages/admin/LiveTracking').then(m => ({ default: m.LiveTracking })));
+const AvisClient = lazyPage(() => import('./pages/AvisClient'));
+const PublicTrackingPage = lazyPage(() => import('./pages/PublicTrackingPage'));
+const LegalPage = lazyPage(() => import('./pages/legal/LegalPage'));
 
 const App = () => {
 
@@ -232,6 +241,7 @@ const App = () => {
         {/* Acceptation des CGU par les comptes magasin (bloquante) */}
         <CguAcceptanceGate />
 
+        <Suspense fallback={<ChargementPage />}>
         <Routes>
           {/* Routes publiques (sans authentification) */}
           <Route path="/avis/:token" element={<AvisClient />} />
@@ -442,6 +452,7 @@ const App = () => {
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Route>
         </Routes>
+        </Suspense>
         {/* <OfflineIndicator /> */}
         {/* {import.meta.env.DEV && <DevModeToggle />} */}
         <ToastContainer

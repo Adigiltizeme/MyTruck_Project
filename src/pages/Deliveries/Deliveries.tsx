@@ -21,6 +21,7 @@ import { useOffline } from '../../contexts/OfflineContext';
 import { useCommandeExpiration } from '../../hooks/useCommandeExpiration';
 import { isAdminRole } from '../../utils/role-helpers';
 import { cessionService } from '../../services/cession.service';
+import { useCommandesTempsReel, chargerLotCommandes } from '../../hooks/useCommandesTempsReel';
 
 // Extend the Window interface to include debugDeliveries for TypeScript
 declare global {
@@ -337,54 +338,17 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         type === 'INTER_MAGASIN' ? cmd.magasinDestination != null
             : type === 'CLIENT' ? cmd.magasinDestination == null
                 : true;
-    const idsEnAttenteRef = useRef<Set<string>>(new Set());
-    const rechargementCompletRef = useRef(false);
-    const minuterieRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const rafraichirCommandes = async (ids: string[]) => {
-        await Promise.all(ids.map(async (id) => {
-            try {
-                const fraiche = await simpleBackendService.getCommande(id);
-                setData(prev => {
-                    const existe = prev.some(c => c.id === id);
-                    if (!correspondAuType(fraiche)) return prev.filter(c => c.id !== id);
-                    return existe ? prev.map(c => c.id === id ? fraiche : c) : [fraiche, ...prev];
-                });
-            } catch {
-                // Supprimée ou hors de portée de cet utilisateur
-                setData(prev => prev.filter(c => c.id !== id));
-            }
-        }));
+        const appliquer = await chargerLotCommandes({ ids, supprimes: [], complet: false }, correspondAuType);
+        setData(appliquer);
     };
 
-    const planifierRafraichissement = (detail: any) => {
-        const id: string | undefined = detail?.entityId || detail?.commandeId;
-        if (detail?.action === 'deleted' && id) {
-            setData(prev => prev.filter(c => c.id !== id));
-            return;
-        }
-        if (id) idsEnAttenteRef.current.add(id); else rechargementCompletRef.current = true;
-        if (minuterieRef.current) clearTimeout(minuterieRef.current);
-        minuterieRef.current = setTimeout(() => {
-            const ids = [...idsEnAttenteRef.current];
-            const complet = rechargementCompletRef.current || ids.length > 10;
-            idsEnAttenteRef.current.clear();
-            rechargementCompletRef.current = false;
-            if (complet) fetchData(); else rafraichirCommandes(ids);
-        }, 300);
-    };
-    const planifierRef = useRef(planifierRafraichissement);
-    planifierRef.current = planifierRafraichissement;
-
-    useEffect(() => {
-        const surEvenement = (event: Event) => planifierRef.current((event as CustomEvent).detail);
-        const evenements = ['commande-updated', 'commande-status-changed', 'commande-chauffeurs-assigned'];
-        evenements.forEach(e => window.addEventListener(e, surEvenement));
-        return () => {
-            evenements.forEach(e => window.removeEventListener(e, surEvenement));
-            if (minuterieRef.current) clearTimeout(minuterieRef.current);
-        };
-    }, []);
+    useCommandesTempsReel(async (lot) => {
+        if (lot.complet) { fetchData(); return; }
+        const appliquer = await chargerLotCommandes(lot, correspondAuType);
+        setData(appliquer);
+    });
 
     useEffect(() => {
         // Debug automatique en dev

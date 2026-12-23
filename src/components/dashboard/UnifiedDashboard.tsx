@@ -47,48 +47,17 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({
     const [commandesAssignees, setCommandesAssignees] = useState<CommandeMetier[]>([]);
     const [chauffeurLoading, setChauffeurLoading] = useState(false);
 
-    // ✅ État pour forcer le refresh lors des mises à jour WebSocket
-    const [refreshTrigger, setRefreshTrigger] = useState(0);
-
     // ✅ Données métriques avec dates personnalisées et filtre spécifique selon le rôle
     const filtersWithCustomDates = {
         ...filters,
         customDateRange: customDateRange,
         // ✅ Pour chauffeur, s'assurer que le driver est filtré
-        driver: role === 'chauffeur' ? driverId || '' : filters.driver,
-        // ✅ Trigger pour forcer le rechargement
-        _refreshTrigger: refreshTrigger
+        driver: role === 'chauffeur' ? driverId || '' : filters.driver
     };
 
     const { data, loading, error } = useMetricsData(filtersWithCustomDates);
 
-    // ✅ ÉCOUTER LES ÉVÉNEMENTS WEBSOCKET GLOBAUX (émis par App.tsx) pour refresh temps réel
-    useEffect(() => {
-        const handleCommandeUpdate = (event: Event) => {
-            console.log('📡 [UnifiedDashboard] Commande mise à jour reçue:', (event as CustomEvent).detail);
-            setRefreshTrigger(prev => prev + 1);
-        };
-
-        const handleStatusChange = (event: Event) => {
-            console.log('📡 [UnifiedDashboard] Changement statut reçu:', (event as CustomEvent).detail);
-            setRefreshTrigger(prev => prev + 1);
-        };
-
-        const handleChauffeurAssigned = (event: Event) => {
-            console.log('📡 [UnifiedDashboard] Chauffeur assigné reçu:', (event as CustomEvent).detail);
-            setRefreshTrigger(prev => prev + 1);
-        };
-
-        window.addEventListener('commande-updated', handleCommandeUpdate);
-        window.addEventListener('commande-status-changed', handleStatusChange);
-        window.addEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
-
-        return () => {
-            window.removeEventListener('commande-updated', handleCommandeUpdate);
-            window.removeEventListener('commande-status-changed', handleStatusChange);
-            window.removeEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
-        };
-    }, []);
+    // Temps réel : géré par useMetricsData (seules les commandes concernées sont rechargées)
 
     // ✅ Hook GPS tracking pour admins
     const token = localStorage.getItem('authToken');

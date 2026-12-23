@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOffline } from '../../contexts/OfflineContext';
 import { CommandeMetier, FactureInfo, DevisInfo } from '../../types/business.types';
@@ -10,6 +10,7 @@ import { Modal } from '../../components/Modal';
 import DetailedQuoteForm from '../../components/DetailedQuoteForm';
 import { isAdminRole, isMagasinRole } from '../../utils/role-helpers';
 import DevisFromContacts from '../../components/DevisFromContacts';
+import { useCommandesTempsReel, chargerLotCommandes } from '../../hooks/useCommandesTempsReel';
 
 /**
  * Page pour la gestion centralisée des devis et factures
@@ -19,8 +20,6 @@ const DocumentsPage: React.FC = () => {
     const { dataService, isOnline } = useOffline();
     const [loading, setLoading] = useState(true);
     const [commandes, setCommandes] = useState<CommandeMetier[]>([]);
-    const [devis, setDevis] = useState<DevisInfo[]>([]);
-    const [factures, setFactures] = useState<FactureInfo[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'tous' | 'en_attente' | 'acceptes' | 'refuses'>('tous');
@@ -31,124 +30,29 @@ const DocumentsPage: React.FC = () => {
     // Document service
     const documentService = new DocumentService();
 
+    // Premier chargement : indicateur de chargement ; les suivants se font sans le réafficher
+    const dejaChargeRef = useRef(false);
+
     useEffect(() => {
         loadData();
     }, []);
 
-    // ✅ ÉCOUTER LES ÉVÉNEMENTS WEBSOCKET GLOBAUX pour refresh temps réel
-    useEffect(() => {
-        const handleCommandeUpdate = (event: Event) => {
-            console.log('📡 [DocumentsPage] Commande mise à jour reçue:', (event as CustomEvent).detail);
-            loadData(); // Recharger les données automatiquement
-        };
-
-        const handleStatusChange = (event: Event) => {
-            console.log('📡 [DocumentsPage] Changement statut reçu:', (event as CustomEvent).detail);
-            loadData(); // Recharger les données automatiquement
-        };
-
-        const handleChauffeurAssigned = (event: Event) => {
-            console.log('📡 [DocumentsPage] Chauffeur assigné reçu:', (event as CustomEvent).detail);
-            loadData(); // Recharger les données automatiquement
-        };
-
-        window.addEventListener('commande-updated', handleCommandeUpdate);
-        window.addEventListener('commande-status-changed', handleStatusChange);
-        window.addEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
-
-        return () => {
-            window.removeEventListener('commande-updated', handleCommandeUpdate);
-            window.removeEventListener('commande-status-changed', handleStatusChange);
-            window.removeEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
-        };
-    }, []);
+    // ✅ Temps réel : seules les commandes concernées sont rechargées (regroupées sur 300 ms)
+    useCommandesTempsReel(async (lot) => {
+        if (lot.complet) { loadData(); return; }
+        const appliquer = await chargerLotCommandes(lot, undefined, id => dataService.getCommande(id));
+        setCommandes(appliquer);
+    });
 
     const loadData = async () => {
         try {
-            setLoading(true);
+            if (!dejaChargeRef.current) setLoading(true);
             setError(null);
 
             // Charger les commandes, cela inclut les devis et factures
             const commandesData = await dataService.getCommandes();
             setCommandes(commandesData);
-
-            // ✅ FILTRAGE PAR RÔLE (pattern Deliveries.tsx) - Pour RoleSelector
-            let commandesToProcess = commandesData;
-
-            // Si admin (ou pas de rôle spécifique), tout afficher
-            if (isAdminRole(user?.role)) {
-                commandesToProcess = commandesData;
-            }
-            // Si magasin, filtrer par storeId
-            else if (isMagasinRole(user?.role) && user.storeId) {
-                commandesToProcess = commandesData.filter(item => item.magasin?.id === user.storeId);
-            }
-
-            // Extraire tous les devis et factures des commandes FILTRÉES
-            const allDevis: DevisInfo[] = [];
-            const allFactures: FactureInfo[] = [];
-
-            commandesToProcess.forEach((commande: CommandeMetier) => {
-                // Ajouter les devis avec référence à la commande
-                if (commande.financier?.devis && commande.financier.devis.length > 0) {
-                    commande.financier.devis.forEach(devis => {
-                        allDevis.push({
-                            ...devis,
-                            // ✅ Conserver les vraies données devis mais ajouter client/magasin de la commande
-                            dateDevis: devis.dateDevis,
-                            dateEcheance: devis.dateDevis, // Utiliser dateDevis comme dateEcheance si non fourni
-                            montantHT: commande.financier.tarifHT,
-                            montantTTC: commande.financier.tarifHT * 1.2, // TVA 20%
-                            client: commande.client || {
-                                nom: '',
-                                prenom: '',
-                                nomComplet: '',
-                                telephone: { principal: '', secondaire: '' },
-                                adresse: {
-                                    type: 'Domicile',
-                                    ligne1: '',
-                                    batiment: '',
-                                    etage: '',
-                                    ascenseur: false,
-                                    interphone: ''
-                                }
-                            },
-                            magasin: commande.magasin || { id: '', name: '', address: '', enseigne: '', phone: '', status: '' }
-                        });
-                    });
-                }
-
-                // Ajouter les factures avec référence à la commande
-                if (commande.financier?.factures && commande.financier.factures.length > 0) {
-                    commande.financier.factures.forEach(facture => {
-                        allFactures.push({
-                            ...facture,
-                            // ✅ Conserver les vraies données facture mais ajouter client/magasin de la commande
-                            dateFacture: facture.dateFacture,
-                            dateEcheance: facture.dateFacture, // Utiliser dateFacture comme dateEcheance si non fourni
-                            montantHT: commande.financier.tarifHT,
-                            client: commande.client || {
-                                nom: '',
-                                prenom: '',
-                                nomComplet: '',
-                                telephone: { principal: '', secondaire: '' },
-                                adresse: {
-                                    type: 'Domicile',
-                                    ligne1: '',
-                                    batiment: '',
-                                    etage: '',
-                                    ascenseur: false,
-                                    interphone: ''
-                                }
-                            },
-                            magasin: commande.magasin || { id: '', name: '', address: '', enseigne: '', phone: '', status: '' }
-                        });
-                    });
-                }
-            });
-
-            setDevis(allDevis);
-            setFactures(allFactures);
+            dejaChargeRef.current = true;
         } catch (error) {
             console.error('Erreur lors du chargement des données:', error);
             setError('Impossible de charger les documents. Veuillez réessayer.');
@@ -156,6 +60,80 @@ const DocumentsPage: React.FC = () => {
             setLoading(false);
         }
     };
+
+    // Devis et factures dérivés des commandes (recalculés seulement quand elles changent)
+    const { devis, factures } = useMemo(() => {
+        // ✅ FILTRAGE PAR RÔLE (pattern Deliveries.tsx) - Pour RoleSelector
+        let commandesToProcess = commandes;
+        if (!isAdminRole(user?.role) && isMagasinRole(user?.role) && user?.storeId) {
+            commandesToProcess = commandes.filter(item => item.magasin?.id === user.storeId);
+        }
+
+        // Extraire tous les devis et factures des commandes FILTRÉES
+        const allDevis: DevisInfo[] = [];
+        const allFactures: FactureInfo[] = [];
+
+        commandesToProcess.forEach((commande: CommandeMetier) => {
+            // Ajouter les devis avec référence à la commande
+            if (commande.financier?.devis && commande.financier.devis.length > 0) {
+                commande.financier.devis.forEach(devis => {
+                    allDevis.push({
+                        ...devis,
+                        // ✅ Conserver les vraies données devis mais ajouter client/magasin de la commande
+                        dateDevis: devis.dateDevis,
+                        dateEcheance: devis.dateDevis, // Utiliser dateDevis comme dateEcheance si non fourni
+                        montantHT: commande.financier.tarifHT,
+                        montantTTC: commande.financier.tarifHT * 1.2, // TVA 20%
+                        client: commande.client || {
+                            nom: '',
+                            prenom: '',
+                            nomComplet: '',
+                            telephone: { principal: '', secondaire: '' },
+                            adresse: {
+                                type: 'Domicile',
+                                ligne1: '',
+                                batiment: '',
+                                etage: '',
+                                ascenseur: false,
+                                interphone: ''
+                            }
+                        },
+                        magasin: commande.magasin || { id: '', name: '', address: '', enseigne: '', phone: '', status: '' }
+                    });
+                });
+            }
+
+            // Ajouter les factures avec référence à la commande
+            if (commande.financier?.factures && commande.financier.factures.length > 0) {
+                commande.financier.factures.forEach(facture => {
+                    allFactures.push({
+                        ...facture,
+                        // ✅ Conserver les vraies données facture mais ajouter client/magasin de la commande
+                        dateFacture: facture.dateFacture,
+                        dateEcheance: facture.dateFacture, // Utiliser dateFacture comme dateEcheance si non fourni
+                        montantHT: commande.financier.tarifHT,
+                        client: commande.client || {
+                            nom: '',
+                            prenom: '',
+                            nomComplet: '',
+                            telephone: { principal: '', secondaire: '' },
+                            adresse: {
+                                type: 'Domicile',
+                                ligne1: '',
+                                batiment: '',
+                                etage: '',
+                                ascenseur: false,
+                                interphone: ''
+                            }
+                        },
+                        magasin: commande.magasin || { id: '', name: '', address: '', enseigne: '', phone: '', status: '' }
+                    });
+                });
+            }
+        });
+
+        return { devis: allDevis, factures: allFactures };
+    }, [commandes, user?.role, user?.storeId]);
 
     // Filtrer les documents selon les critères
     const getFilteredDocuments = () => {
@@ -200,7 +178,7 @@ const DocumentsPage: React.FC = () => {
             });
         }
 
-        // Le filtrage par magasin est déjà fait dans loadData(), pas besoin de refiltrer ici
+        // Le filtrage par magasin est déjà fait dans le calcul des devis et factures
 
         // Trier par date (plus récent en premier)
         return documents.sort((a, b) => {
