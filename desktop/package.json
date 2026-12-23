@@ -2,7 +2,7 @@
   "name": "mytruck-desktop",
   "productName": "MyTruck - Gestion de Transport",
   "version": "1.1.0",
-  "description": "Application de bureau My Truck : ouvre le site My Truck dans sa propre fenêtre",
+  "description": "Application de bureau My Truck",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start",

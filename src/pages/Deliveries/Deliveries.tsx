@@ -42,6 +42,8 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [data, setData] = useState<CommandeMetier[]>([]);
     const [loading, setLoading] = useState(true);
+    // Une liste est déjà affichée : les rechargements suivants se font sans écran de chargement
+    const dejaChargeRef = useRef(false);
     const [error, setError] = useState<string | null>(null);
     const [dateRange, setDateRange] = useState<DateRange>({
         start: null,
@@ -308,49 +310,8 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
     }, [search, setCurrentPage]);
 
     useEffect(() => {
-        const loadCommandesFromBackend = async () => {
-            try {
-                setLoading(true);
-                setError(null);
-
-                const commandes = await simpleBackendService.getCommandes(type);
-
-                console.log(`✅ ${type === 'INTER_MAGASIN' ? 'Cessions' : 'Commandes'} chargées:`, commandes.length);
-
-                // ✅ FILTRAGE SÉCURISÉ côté frontend selon le type de page
-                const filteredCommandes = type
-                    ? commandes.filter(cmd => {
-                        // Pour page /cessions : ne garder QUE les cessions (type INTER_MAGASIN OU magasinDestination présent)
-                        if (type === 'INTER_MAGASIN') {
-                            return cmd.magasinDestination != null;
-                        }
-                        // Pour page /deliveries : ne garder QUE les commandes CLIENT (PAS de magasinDestination)
-                        if (type === 'CLIENT') {
-                            return cmd.magasinDestination == null;
-                        }
-                        return true;
-                    })
-                    : commandes; // Si pas de type spécifié, tout afficher
-
-                console.log(`🔍 Après filtrage frontend: ${filteredCommandes.length} ${type === 'INTER_MAGASIN' ? 'cessions' : 'commandes'}`);
-
-                setData(filteredCommandes);
-            } catch (err) {
-                console.error('❌ Erreur chargement Backend:', err);
-                setError(`Erreur: ${err}`);
-                // Fallback vers données vides pour éviter le crash
-                setData([]);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        loadCommandesFromBackend();
-    }, []);
-
-    useEffect(() => {
         fetchData();
-    }, [user]);
+    }, [user?.id, user?.role, user?.storeId]);
 
     // Réagir aux changements de rôle/magasin
     useEffect(() => {
@@ -370,31 +331,58 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         };
     }, []);
 
-    // ✅ ÉCOUTER LES ÉVÉNEMENTS WEBSOCKET GLOBAUX pour refresh temps réel
+    // ✅ Temps réel : seules les commandes concernées sont rechargées (regroupées sur 300 ms) ;
+    // la liste complète n'est rechargée qu'en cas d'événement sans identifiant ou de rafale importante
+    const correspondAuType = (cmd: CommandeMetier) =>
+        type === 'INTER_MAGASIN' ? cmd.magasinDestination != null
+            : type === 'CLIENT' ? cmd.magasinDestination == null
+                : true;
+    const idsEnAttenteRef = useRef<Set<string>>(new Set());
+    const rechargementCompletRef = useRef(false);
+    const minuterieRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const rafraichirCommandes = async (ids: string[]) => {
+        await Promise.all(ids.map(async (id) => {
+            try {
+                const fraiche = await simpleBackendService.getCommande(id);
+                setData(prev => {
+                    const existe = prev.some(c => c.id === id);
+                    if (!correspondAuType(fraiche)) return prev.filter(c => c.id !== id);
+                    return existe ? prev.map(c => c.id === id ? fraiche : c) : [fraiche, ...prev];
+                });
+            } catch {
+                // Supprimée ou hors de portée de cet utilisateur
+                setData(prev => prev.filter(c => c.id !== id));
+            }
+        }));
+    };
+
+    const planifierRafraichissement = (detail: any) => {
+        const id: string | undefined = detail?.entityId || detail?.commandeId;
+        if (detail?.action === 'deleted' && id) {
+            setData(prev => prev.filter(c => c.id !== id));
+            return;
+        }
+        if (id) idsEnAttenteRef.current.add(id); else rechargementCompletRef.current = true;
+        if (minuterieRef.current) clearTimeout(minuterieRef.current);
+        minuterieRef.current = setTimeout(() => {
+            const ids = [...idsEnAttenteRef.current];
+            const complet = rechargementCompletRef.current || ids.length > 10;
+            idsEnAttenteRef.current.clear();
+            rechargementCompletRef.current = false;
+            if (complet) fetchData(); else rafraichirCommandes(ids);
+        }, 300);
+    };
+    const planifierRef = useRef(planifierRafraichissement);
+    planifierRef.current = planifierRafraichissement;
+
     useEffect(() => {
-        const handleCommandeUpdate = (event: Event) => {
-            console.log('📡 [Deliveries] Commande mise à jour reçue:', (event as CustomEvent).detail);
-            fetchData(); // Recharger les données automatiquement
-        };
-
-        const handleStatusChange = (event: Event) => {
-            console.log('📡 [Deliveries] Changement statut reçu:', (event as CustomEvent).detail);
-            fetchData(); // Recharger les données automatiquement
-        };
-
-        const handleChauffeurAssigned = (event: Event) => {
-            console.log('📡 [Deliveries] Chauffeur assigné reçu:', (event as CustomEvent).detail);
-            fetchData(); // Recharger les données automatiquement
-        };
-
-        window.addEventListener('commande-updated', handleCommandeUpdate);
-        window.addEventListener('commande-status-changed', handleStatusChange);
-        window.addEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
-
+        const surEvenement = (event: Event) => planifierRef.current((event as CustomEvent).detail);
+        const evenements = ['commande-updated', 'commande-status-changed', 'commande-chauffeurs-assigned'];
+        evenements.forEach(e => window.addEventListener(e, surEvenement));
         return () => {
-            window.removeEventListener('commande-updated', handleCommandeUpdate);
-            window.removeEventListener('commande-status-changed', handleStatusChange);
-            window.removeEventListener('commande-chauffeurs-assigned', handleChauffeurAssigned);
+            evenements.forEach(e => window.removeEventListener(e, surEvenement));
+            if (minuterieRef.current) clearTimeout(minuterieRef.current);
         };
     }, []);
 
@@ -411,7 +399,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         expandedRow: string | null;
         scrollPosition: number;
     }) => {
-        setLoading(true);
+        if (!dejaChargeRef.current) setLoading(true);
         try {
             const records = await simpleBackendService.getCommandes(type);
 
@@ -429,6 +417,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                 : records;
 
             setData(filteredRecords);
+            dejaChargeRef.current = true;
 
             // ✅ Restaurer contexte après chargement SI fourni
             if (contextToPreserve) {
@@ -458,6 +447,10 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
     };
 
     const refreshWithContext = async () => {
+        if (expandedRow) {
+            await rafraichirCommandes([expandedRow]);
+            return;
+        }
         // 1. Sauvegarder contexte AVANT refresh
         const contextToPreserve = {
             page: currentPage,
