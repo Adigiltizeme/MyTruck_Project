@@ -8,18 +8,15 @@ import { secteurVuPar } from '../../services/secteurs.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { RoleSelector } from '../../components/RoleSelector';
 import { getStatutCommandeStyle, getStatutLivraisonStyle } from '../../styles/getStatus';
-import { useSearch } from '../../hooks/useSearch';
-import { useSort } from '../../hooks/useSort';
-import { usePagination } from '../../hooks/usePagination';
-import { DateRange, SortableFields } from '../../types/hooks.types';
+import { DateRange, SortableFields, SortConfig } from '../../types/hooks.types';
 import { dateFormatter } from '../../utils/formatters';
 import { Modal } from '../../components/Modal';
 import AjoutCommande from '../../components/AjoutCommande';
 import { useDraftStorage } from '../../hooks/useDraftStorage';
-import { simpleBackendService } from '../../services/simple-backend.service';
+import { simpleBackendService, ParametresPageCommandes, ResumeCommandes } from '../../services/simple-backend.service';
 import { useOffline } from '../../contexts/OfflineContext';
-import { useCommandeExpiration } from '../../hooks/useCommandeExpiration';
-import { isAdminRole } from '../../utils/role-helpers';
+import { isAdminRole, isMagasinRole, isChauffeurRole } from '../../utils/role-helpers';
+import { toast } from 'react-toastify';
 import { cessionService } from '../../services/cession.service';
 import { useCommandesTempsReel, chargerLotCommandes } from '../../hooks/useCommandesTempsReel';
 
@@ -64,37 +61,21 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         (searchParams.get('filter') as 'all' | 'today' | 'tomorrow' | 'upcoming' | 'history') || 'all'
     );
 
-    // Filtrer les données selon le rôle de l'utilisateur
-    const filteredByRoleData = useMemo(() => {
-        // Si c'est un admin, pas de filtrage
-        if (isAdminRole(user?.role)) return data;
+    // Pagination côté serveur : la page affichée, le nombre total et les compteurs viennent de l'API
+    const [total, setTotal] = useState(0);
+    const [resume, setResume] = useState<ResumeCommandes | null>(null);
+    const [currentPage, setCurrentPage] = useState<number>(() => Number(searchParams.get('page')) || 1);
+    const [search, setSearch] = useState('');
+    const [rechercheServeur, setRechercheServeur] = useState('');
+    const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'dates', direction: 'desc' });
 
-        // Si c'est un magasin, filtrer par storeId
-        if (user?.role === 'magasin' && user.storeId) {
-            return data.filter(item => {
-                // Pour les commandes normales : vérifier magasin.id
-                const isNormalCommande = item.magasin?.id === user.storeId;
+    // Recherche envoyée au serveur après une courte pause de frappe
+    useEffect(() => {
+        const minuterie = setTimeout(() => setRechercheServeur(search.trim()), 350);
+        return () => clearTimeout(minuterie);
+    }, [search]);
 
-                // Pour les cessions : vérifier AUSSI magasinDestination.id (le magasin demandeur)
-                const isCessionDemandeur = item.magasinDestination?.id === user.storeId;
-
-                // Garder si le magasin est soit le magasin normal, soit le demandeur de la cession
-                return isNormalCommande || isCessionDemandeur;
-            });
-        }
-
-        // Si c'est un chauffeur, filtrer par driverId
-        if (user?.role === 'chauffeur' && user.driverId) {
-            return data.filter(item =>
-                item.chauffeurs?.some(chauffeur => chauffeur.id === user.driverId)
-            );
-        }
-
-        // Par défaut, retourner toutes les données
-        return data;
-    }, [data, user?.role, user?.storeId, user?.driverId]);
-
-    // Filtre par secteur (ex. Animalerie) : options tirées des commandes visibles, choix mémorisé sur ce poste
+    // Filtre par secteur (ex. Animalerie) : options fournies par le serveur, choix mémorisé sur ce poste
     const cleFiltreSecteur = `mytruck.filtreSecteur.${user?.id || 'anonyme'}.${type || 'CLIENT'}`;
     const [secteurFilter, setSecteurFilter] = useState<string>(() => {
         try { return localStorage.getItem(cleFiltreSecteur) || 'all'; } catch { return 'all'; }
@@ -103,187 +84,36 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         try { localStorage.setItem(cleFiltreSecteur, secteurFilter); } catch { /* stockage indisponible */ }
     }, [cleFiltreSecteur, secteurFilter]);
 
-    // Un magasin ne voit que ses propres secteurs (pas celui du demandeur d'une cession dont il est le cédant)
+    // Un magasin ne voit que ses propres secteurs (le serveur applique la même règle)
     const magasinVue = user?.role === 'magasin' ? user.storeId : null;
     const secteurDe = (c: CommandeMetier) => secteurVuPar(c, magasinVue);
-    const secteursDisponibles = useMemo(() => {
-        const parId = new Map<string, string>();
-        filteredByRoleData.forEach((c) => { const s = secteurVuPar(c, magasinVue); if (s) parId.set(s.id, s.nom); });
-        return Array.from(parId, ([id, nom]) => ({ id, nom })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-    }, [filteredByRoleData, magasinVue]);
-    const avecSansSecteur = useMemo(
-        () => secteursDisponibles.length > 0 && filteredByRoleData.some((c) => !secteurVuPar(c, magasinVue)),
-        [secteursDisponibles.length, filteredByRoleData, magasinVue]
-    );
+    const secteursDisponibles = useMemo(() => resume?.secteurs ?? [], [resume]);
+    const avecSansSecteur = resume?.sansSecteur ?? false;
 
     // Secteur mémorisé qui n'existe plus dans la liste : on revient à « Tous »
     useEffect(() => {
-        if (loading || secteurFilter === 'all') return;
+        if (!resume || secteurFilter === 'all') return;
         if (secteurFilter === 'none' ? !avecSansSecteur : !secteursDisponibles.some((s) => s.id === secteurFilter)) {
             setSecteurFilter('all');
         }
-    }, [loading, secteurFilter, secteursDisponibles, avecSansSecteur]);
+    }, [resume, secteurFilter, secteursDisponibles, avecSansSecteur]);
 
-    const filteredBySecteurData = useMemo(() => {
-        if (secteurFilter === 'all') return filteredByRoleData;
-        if (secteurFilter === 'none') return filteredByRoleData.filter((c) => !secteurVuPar(c, magasinVue));
-        return filteredByRoleData.filter((c) => secteurVuPar(c, magasinVue)?.id === secteurFilter);
-    }, [filteredByRoleData, secteurFilter, magasinVue]);
-
-    // ✅ FILTRAGE TEMPOREL après le filtrage par rôle
-    const filteredByTemporalData = useMemo(() => {
-        console.log('🔍 DEBUG - Filtre temporel actuel:', temporalFilter);
-
-        if (temporalFilter === 'all') return filteredBySecteurData;
-
-        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-        const tomorrowDate = new Date();
-        tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-        const tomorrowStr = tomorrowDate.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-
-        const filtered = filteredBySecteurData.filter(item => {
-            const livraisonDate = item.dates?.livraison || item.dateLivraison;
-            if (!livraisonDate) return false;
-
-            const itemDateStr = new Date(livraisonDate).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-
-            switch (temporalFilter) {
-                case 'today':    return itemDateStr === todayStr;
-                case 'tomorrow': return itemDateStr === tomorrowStr;
-                case 'upcoming': return itemDateStr > todayStr;
-                case 'history':  return itemDateStr < todayStr;
-                default:         return true;
-            }
-        });
-
-        console.log(`🔍 DEBUG - Résultats filtrés (${temporalFilter}):`, filtered.length, 'sur', filteredBySecteurData.length);
-        return filtered;
-    }, [filteredBySecteurData, temporalFilter]);
-
-    // Filtrer par date après le filtrage par rôle et temporel
-    const filteredData: CommandeMetier[] = useMemo(() => {
-        return filteredByTemporalData.filter(item => {
-            if (!dateRange.start || !dateRange.end) return true;
-            const itemDate = new Date(item.dates.livraison);
-            return itemDate >= new Date(dateRange.start) &&
-                itemDate <= new Date(dateRange.end);
-        });
-    }, [filteredByTemporalData, dateRange]);
-
-    // ✅ COMPTEURS basés sur la MÊME logique que le filtrage
-    const temporalCounts = useMemo(() => {
-        // Utiliser le fuseau horaire français pour les livraisons
-        const todayFrance = new Date().toLocaleDateString('en-CA', {
-            timeZone: 'Europe/Paris'
-        });
-        const todayStr = todayFrance; // Format YYYY-MM-DD
-
-        const tomorrowDateCount = new Date();
-        tomorrowDateCount.setDate(tomorrowDateCount.getDate() + 1);
-        const tomorrowStr = tomorrowDateCount.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-
-        const counts = {
-            all: filteredBySecteurData.length,
-            today: 0,
-            tomorrow: 0,
-            upcoming: 0,
-            history: 0
-        };
-
-        filteredBySecteurData.forEach((item) => {
-            const livraisonDate = item.dates?.livraison || item.dateLivraison;
-            if (!livraisonDate) return;
-
-            const itemDateStr = new Date(livraisonDate).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-
-            if (itemDateStr === todayStr) {
-                counts.today++;
-            } else if (itemDateStr === tomorrowStr) {
-                counts.tomorrow++;
-            } else if (itemDateStr > todayStr) {
-                counts.upcoming++;
-            } else if (itemDateStr < todayStr) {
-                counts.history++;
-            }
-        });
-
-        // Debug fuseau horaire
-        const nowLocal = new Date();
-        const nowUTC = new Date();
-        console.log('🕒 DEBUG FUSEAU HORAIRE:');
-        console.log('  - Heure locale actuelle:', nowLocal.toString());
-        console.log('  - Heure UTC actuelle:', nowUTC.toISOString());
-        console.log('  - Date locale (YYYY-MM-DD):', nowLocal.toLocaleDateString('en-CA')); // Format ISO local
-        console.log('  - Date UTC (YYYY-MM-DD):', nowUTC.toISOString().split('T')[0]);
-        console.log('  - Fuseau horaire système:', Intl.DateTimeFormat().resolvedOptions().timeZone);
-        console.log('  - Décalage UTC (minutes):', nowLocal.getTimezoneOffset());
-
-        console.log('🔍 DEBUG - Compteurs unifiés:', counts);
-        return counts;
-    }, [filteredBySecteurData]);
+    // Les magasins n'ont pas d'onglet « Demain » : leur « À venir » commence demain ;
+    // pour les autres rôles, « À venir » commence après demain
+    const sansOngletDemain = user?.role === 'magasin';
+    const temporalCounts = {
+        all: resume?.compteurs.all ?? 0,
+        today: resume?.compteurs.today ?? 0,
+        tomorrow: resume?.compteurs.tomorrow ?? 0,
+        upcoming: (sansOngletDemain ? resume?.compteurs.upcoming : resume?.compteurs.later) ?? 0,
+        history: resume?.compteurs.history ?? 0,
+    };
+    const paginatedItems = data;
+    const totalPages = Math.max(1, Math.ceil(total / rowsPerPage));
 
     const { clearDraft } = useDraftStorage();
 
     const isCreatingCommandeRef = useRef(false);
-
-    // ✅ Clés de recherche complètes pour tous les types (livraisons + cessions)
-    const searchKeys: Array<keyof CommandeMetier | string> = [
-        // Commun à tous
-        'numeroCommande',
-        'dates.livraison',
-        'statuts.livraison',
-        'statuts.commande',
-        'livraison.creneau',
-        'livraison.vehicule',
-        'livraison.remarques',
-        'chauffeurs',
-        'financier.tarifHT',
-        'articles.dimensions',
-
-        // Magasin (présent pour tous)
-        'magasin.name',
-        'magasin.address',
-
-        // Client (pour livraisons classiques)
-        'client.nom',
-        'client.prenom',
-        'client.nomComplet',
-        'client.adresse.ligne1',
-        'client.adresse.type',
-        'client.telephone.principal',
-        'client.telephone.secondaire',
-        'livraison.reserve',
-
-        // Cessions inter-magasins
-        'magasinDestination.name',
-        'magasinDestination.address',
-        'magasinDestination.phone',
-        'magasinDestination.email',
-        'cession.motif',
-        'cession.priorite',
-    ];
-
-    const { search, setSearch, filteredItems: searchedItems } = useSearch({
-        items: filteredData,
-        searchKeys
-    });
-
-    const { sortConfig, setSortConfig, sortedItems } = useSort(searchedItems, 'dates');
-
-    const { currentPage, setCurrentPage, paginatedItems, totalPages } = usePagination({
-        items: sortedItems,
-        itemsPerPage: rowsPerPage
-    });
-
-    // ✅ Restaurer la page depuis l'URL après le premier chargement des données
-    const pageRestoredRef = useRef(false);
-    useEffect(() => {
-        if (!loading && data.length > 0 && !pageRestoredRef.current) {
-            pageRestoredRef.current = true;
-            const page = Number(searchParams.get('page')) || 1;
-            if (page > 1) setCurrentPage(page);
-        }
-    }, [loading, data.length]);
 
     // ✅ Synchroniser état → URL params (replace pour ne pas polluer l'historique)
     // Permet la restauration automatique lors d'un retour arrière (navigate(-1))
@@ -298,21 +128,48 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         }, { replace: true });
     }, [expandedRow, temporalFilter, currentPage]);
 
-    // ✅ HOOK EXPIRATION AUTOMATIQUE
-    const { checkExpiredCommandes } = useCommandeExpiration({
-        commandes: data,
-        onCommandesUpdated: () => fetchData(),
-        enabled: isAdminRole(user?.role) // Seuls les admins peuvent déclencher l'expiration
-    });
+    // ✅ Commandes expirées : traitées par le serveur (même règle, limitée à l'organisation)
+    const checkExpiredCommandes = async () => {
+        if (!isAdminRole(user?.role)) return;
+        try {
+            const { cancelled } = await simpleBackendService.annulerCommandesExpirees();
+            toast.info(cancelled > 0
+                ? `${cancelled} commande(s) expirée(s) annulée(s)`
+                : 'Aucune commande expirée à traiter');
+            await fetchData();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Traitement des commandes expirées impossible');
+        }
+    };
 
-    // ✅ Réinitialiser la pagination quand la recherche change
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [search, setCurrentPage]);
+    // Paramètres envoyés au serveur pour la page affichée
+    const parametresPage: ParametresPageCommandes = {
+        type,
+        page: currentPage,
+        parPage: rowsPerPage,
+        recherche: rechercheServeur,
+        periode: temporalFilter === 'upcoming' && !sansOngletDemain ? 'later' : temporalFilter,
+        secteurId: secteurFilter,
+        dateDebut: dateRange.start && dateRange.end ? dateRange.start : undefined,
+        dateFin: dateRange.start && dateRange.end ? `${dateRange.end}T23:59:59.999Z` : undefined,
+        tri: sortConfig.key as ParametresPageCommandes['tri'],
+        ordre: sortConfig.direction,
+        avecResume: true,
+    };
+    // Vue simulée par un admin (sélecteur de rôle) : le serveur impose déjà le périmètre aux vrais comptes
+    const perimetreSimule = isMagasinRole(user?.role) ? { magasinId: user?.storeId }
+        : isChauffeurRole(user?.role) ? { chauffeurId: user?.driverId } : {};
+    const cleFiltres = JSON.stringify({ ...parametresPage, page: 0, ...perimetreSimule });
 
+    // Un filtre change : retour à la première page (au premier affichage, la page vient de l'URL)
+    const cleFiltresRef = useRef(cleFiltres);
     useEffect(() => {
+        if (cleFiltresRef.current !== cleFiltres) {
+            cleFiltresRef.current = cleFiltres;
+            if (currentPage !== 1) { setCurrentPage(1); return; }
+        }
         fetchData();
-    }, [user?.id, user?.role, user?.storeId]);
+    }, [cleFiltres, currentPage, user?.id]);
 
     // Réagir aux changements de rôle/magasin
     useEffect(() => {
@@ -344,11 +201,8 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         setData(appliquer);
     };
 
-    useCommandesTempsReel(async (lot) => {
-        if (lot.complet) { fetchData(); return; }
-        const appliquer = await chargerLotCommandes(lot, correspondAuType);
-        setData(appliquer);
-    });
+    // Une commande change : la page affichée et ses compteurs sont rechargés (une seule petite requête)
+    useCommandesTempsReel(() => { fetchData(); });
 
     useEffect(() => {
         // Debug automatique en dev
@@ -358,74 +212,38 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
         }
     }, []);
 
-    const fetchData = async (contextToPreserve?: {
-        page: number;
-        expandedRow: string | null;
-        scrollPosition: number;
-    }) => {
+    // Seule la dernière requête lancée met à jour l'écran (filtres changés pendant un chargement)
+    const derniereRequeteRef = useRef(0);
+    const parametresRef = useRef({ ...parametresPage, ...perimetreSimule });
+    parametresRef.current = { ...parametresPage, ...perimetreSimule };
+
+    const fetchData = async () => {
+        const numero = ++derniereRequeteRef.current;
         if (!dejaChargeRef.current) setLoading(true);
         try {
-            const records = await simpleBackendService.getCommandes(type);
-
-            // ✅ FILTRAGE SÉCURISÉ côté frontend selon le type de page
-            const filteredRecords = type
-                ? records.filter(cmd => {
-                    if (type === 'INTER_MAGASIN') {
-                        return cmd.magasinDestination != null;
-                    }
-                    if (type === 'CLIENT') {
-                        return cmd.magasinDestination == null;
-                    }
-                    return true;
-                })
-                : records;
-
-            setData(filteredRecords);
+            const page = await simpleBackendService.getCommandesPage(parametresRef.current);
+            if (numero !== derniereRequeteRef.current) return;
+            setData(page.items);
+            setTotal(page.total);
+            if (page.resume) setResume(page.resume);
+            setError(null);
             dejaChargeRef.current = true;
-
-            // ✅ Restaurer contexte après chargement SI fourni
-            if (contextToPreserve) {
-                console.log('🔄 Restauration contexte:', contextToPreserve);
-
-                // Restaurer pagination APRÈS le rendu
-                setTimeout(() => {
-                    setCurrentPage(contextToPreserve.page);
-                    setExpandedRow(contextToPreserve.expandedRow);
-
-                    // Restaurer scroll après pagination
-                    setTimeout(() => {
-                        window.scrollTo({
-                            top: contextToPreserve.scrollPosition,
-                            behavior: 'smooth'
-                        });
-                    }, 100);
-                }, 50);
-            }
-
         } catch (err) {
+            if (numero !== derniereRequeteRef.current) return;
             console.error('❌ fetchData erreur:', err);
             setError(err instanceof Error ? err.message : 'Une erreur est survenue');
         } finally {
-            setLoading(false);
+            if (numero === derniereRequeteRef.current) setLoading(false);
         }
     };
 
     const refreshWithContext = async () => {
+        // La page et la ligne ouverte restent en place : rechargement silencieux
         if (expandedRow) {
             await rafraichirCommandes([expandedRow]);
             return;
         }
-        // 1. Sauvegarder contexte AVANT refresh
-        const contextToPreserve = {
-            page: currentPage,
-            expandedRow: expandedRow,
-            scrollPosition: window.scrollY
-        };
-
-        console.log('💾 Sauvegarde contexte avant refresh:', contextToPreserve);
-
-        // 2. Refresh avec préservation
-        await fetchData(contextToPreserve);
+        await fetchData();
     };
 
     const handleDelete = async (id: string) => {
@@ -433,6 +251,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
             try {
                 await dataService.deleteCommande(id);
                 setData(prevData => prevData.filter(commande => commande.id !== id));
+                fetchData();
             } catch (err) {
                 setError(err instanceof Error ? err.message : 'Une erreur est survenue lors de la suppression');
             }
@@ -480,6 +299,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
             setData(prevData =>
                 prevData.filter(commande => !results.success.includes(commande.id))
             );
+            fetchData();
 
             // Vider la sélection
             setSelectedRows(new Set());
@@ -1102,15 +922,15 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                 </div>
             </div>
 
-            {data.length > 0 && (
+            {(resume?.compteurs.all ?? data.length) > 0 && (
                 <div className="bg-white rounded-lg shadow overflow-hidden dark:bg-gray-800">
                     {/* Afficher le nombre de résultats filtrés */}
                     <div className="mb-2 text-sm text-gray-500 dark:bg-gray-800 p-4">
                         <div className="flex items-center justify-between">
                             <div>
-                                {filteredBySecteurData.length !== data.length && (
+                                {!isAdminRole(user?.role) && (
                                     <div>
-                                        Affichage de {filteredBySecteurData.length} commandes
+                                        Affichage de {total} commandes
                                         {user?.role === 'magasin' && ` pour ${user.storeName || 'ce magasin'}`}
                                         {user?.role === 'chauffeur' && ` assignées à ${user.driverName || 'ce chauffeur'}`}
                                     </div>
@@ -1142,17 +962,10 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                                             Total général{user?.role === 'magasin' && user.storeName ? ` (${user.storeName})` : ''} :
                                         </span>
                                         <span className="text-lg font-bold text-blue-700 dark:text-blue-200">
-                                            {filteredBySecteurData
-                                                .filter(cmd =>
-                                                    cmd.statuts?.livraison === 'LIVREE' &&
-                                                    cmd.financier?.tarifHT &&
-                                                    typeof cmd.financier.tarifHT === 'number'
-                                                )
-                                                .reduce((sum, cmd) => sum + (cmd.financier?.tarifHT || 0), 0)
-                                                .toFixed(2)}€
+                                            {(resume?.livrees.totalHT ?? 0).toFixed(2)}€
                                         </span>
                                         <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                                            ({filteredBySecteurData.filter(cmd => cmd.statuts?.livraison === 'LIVREE').length} livrées)
+                                            ({resume?.livrees.nombre ?? 0} livrées)
                                         </span>
                                     </div>
                                 </div>
@@ -1651,7 +1464,7 @@ const Deliveries: React.FC<DeliveriesProps> = ({ type }) => {
                     totalPages={totalPages}
                     onPageChange={setCurrentPage}
                     paginatedItems={paginatedItems}
-                    data={sortedItems}
+                    totalItems={total}
                 />
             </div>
         </div>

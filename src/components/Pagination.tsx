@@ -5,7 +5,10 @@ interface PaginationProps {
     totalPages: number;
     onPageChange: (page: number) => void;
     paginatedItems: any[];
-    data: any[];
+    /** Liste complète (pagination dans le navigateur) */
+    data?: any[];
+    /** Nombre total d'éléments (pagination côté serveur) */
+    totalItems?: number;
 }
 
 // Largeur estimée d'un bouton de page (px) — chiffres à 1-3 digits + padding + gap
@@ -34,7 +37,9 @@ const Pagination: React.FC<PaginationProps> = ({
     onPageChange,
     paginatedItems,
     data,
+    totalItems,
 }) => {
+    const total = totalItems ?? data?.length ?? 0;
     const containerRef = useRef<HTMLDivElement>(null);
     const [windowSize, setWindowSize] = useState(7);
 
@@ -56,7 +61,7 @@ const Pagination: React.FC<PaginationProps> = ({
     if (totalPages <= 1) {
         return (
             <div className="text-sm text-gray-500">
-                {paginatedItems.length} / {data.length} commande(s)
+                {paginatedItems.length} / {total} commande(s)
             </div>
         );
     }
@@ -144,7 +149,7 @@ const Pagination: React.FC<PaginationProps> = ({
 
             {/* Compteur */}
             <span className="text-sm text-gray-500 ml-1 whitespace-nowrap">
-                {paginatedItems.length} / {data.length}
+                {paginatedItems.length} / {total}
             </span>
         </div>
     );

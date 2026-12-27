@@ -1,5 +1,39 @@
 import { CommandeMetier, MagasinInfo, PersonnelInfo } from '../types/business.types';
 
+/** upcoming = à partir de demain ; later = après demain */
+export type PeriodeCommandes = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'later' | 'history';
+
+export interface ParametresPageCommandes {
+    type?: 'CLIENT' | 'INTER_MAGASIN';
+    page: number;
+    parPage: number;
+    recherche?: string;
+    periode?: PeriodeCommandes;
+    /** Identifiant, « none » (sans secteur) ou « all » */
+    secteurId?: string;
+    dateDebut?: string;
+    dateFin?: string;
+    tri?: 'dates' | 'creneau' | 'statuts' | 'tarifHT';
+    ordre?: 'asc' | 'desc';
+    avecResume?: boolean;
+    /** Vue simulée par un admin ; ignoré pour un vrai compte magasin ou chauffeur (imposé par le serveur) */
+    magasinId?: string;
+    chauffeurId?: string;
+}
+
+export interface ResumeCommandes {
+    compteurs: Record<PeriodeCommandes, number>;
+    livrees: { nombre: number; totalHT: number };
+    secteurs: { id: string; nom: string }[];
+    sansSecteur: boolean;
+}
+
+export interface PageCommandes {
+    items: CommandeMetier[];
+    total: number;
+    resume?: ResumeCommandes;
+}
+
 export class SimpleBackendService {
     private baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
@@ -378,6 +412,39 @@ export class SimpleBackendService {
             // ✅ FALLBACK : Retourner données vides plutôt que crash
             return [];
         }
+    }
+
+    /**
+     * Une page de commandes, filtrée et triée par le serveur (liste des livraisons et des cessions).
+     * `avecResume` ajoute les compteurs par période, le total des livrées et les secteurs proposés.
+     */
+    async getCommandesPage(params: ParametresPageCommandes): Promise<PageCommandes> {
+        const q = new URLSearchParams();
+        if (params.type) q.set('type', params.type);
+        q.set('skip', String(Math.max(0, (params.page - 1) * params.parPage)));
+        q.set('take', String(params.parPage));
+        if (params.recherche?.trim()) q.set('recherche', params.recherche.trim());
+        if (params.periode && params.periode !== 'all') q.set('periode', params.periode);
+        if (params.secteurId && params.secteurId !== 'all') q.set('secteurId', params.secteurId);
+        if (params.dateDebut) q.set('dateLivraisonDebut', params.dateDebut);
+        if (params.dateFin) q.set('dateLivraisonFin', params.dateFin);
+        if (params.tri) q.set('tri', params.tri);
+        if (params.ordre) q.set('ordre', params.ordre);
+        if (params.avecResume) q.set('avecResume', 'true');
+        if (params.magasinId) q.set('magasinId', params.magasinId);
+        if (params.chauffeurId) q.set('chauffeurId', params.chauffeurId);
+
+        const result = await this.request<{ data: any[]; meta: { total: number; resume?: ResumeCommandes } }>(`/commandes?${q.toString()}`);
+        const items = result.data.map(item => {
+            try { return this.transformBackendToFrontend(item); }
+            catch { return null; }
+        }).filter((c): c is CommandeMetier => c !== null);
+        return { items, total: result.meta?.total ?? items.length, resume: result.meta?.resume };
+    }
+
+    /** Annule les commandes expirées de l'organisation (admin / direction) */
+    async annulerCommandesExpirees(): Promise<{ cancelled: number; notified: number }> {
+        return this.request<{ cancelled: number; notified: number }>('/commandes/auto-cancel', { method: 'POST' });
     }
 
     async getCommande(id: string): Promise<CommandeMetier> {
